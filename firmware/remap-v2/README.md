@@ -20,13 +20,29 @@ Còn lại dùng nguyên bản gốc: `config.h`, `mcuconf.h`, `rules.mk`, `keym
 qmk setup                                    # lần đầu
 cp -r <BB9900-USB-keyboard>/QMK\ source\ code/bb9900 <qmk-firmware>/keyboards/bb9900
 cp firmware/remap-v2/info.json   <qmk-firmware>/keyboards/bb9900/info.json
+cp firmware/remap-v2/keyboard.json <qmk-firmware>/keyboards/bb9900/keyboard.json   # QMK master BẮT BUỘC file này
 cp firmware/remap-v2/trackpad.c  <qmk-firmware>/keyboards/bb9900/keymaps/default/trackpad.c
 cp firmware/remap-v2/keymap.c    <qmk-firmware>/keyboards/bb9900/keymaps/default/keymap.c
-# nếu dùng keymap via: chép trackpad.c vào keymaps/via/ nữa (nội dung giống hệt)
-qmk compile -kb bb9900 -km default           # hoặc -km via
+# nếu dùng keymap via: chép trackpad.c + keymap.c vào keymaps/via/ nữa (nội dung giống hệt)
+qmk compile -kb bb9900 -km via               # hoặc -km default
 ```
 
 File `.uf2` xuất ra → giữ BOOT trên RP2040-Zero, cắm USB, kéo thả vào đĩa `RPI-RP2`.
+
+**Đã compile thành công** với QMK master (2026-11) + ARM toolchain 15.3.rel2:
+`prebuilt/bb9900_via.uf2` (81KB) — nạp thẳng không cần build lại nếu dùng đúng remap v2.
+
+## Lớp tương thích QMK master (2024 → 2026)
+
+Ba thay đổi đã vá trong `trackpad.c`/`keymap.c` (không đổi logic):
+
+| Vấn đề | Fix |
+|---|---|
+| QMK master yêu cầu `keyboard.json` per-keyboard | thêm `keyboard.json` = nội dung info.json |
+| GPIO helpers đổi tên (`setPinOutput`→`gpio_set_pin_output`, `writePinHigh`→`gpio_write_pin_high`, `setPinInputHigh`→`gpio_set_pin_input_high`) | `#define` alias ở đầu file |
+| I2C helpers đổi tên (`i2c_writeReg`→`i2c_write_register`, `i2c_readReg`→`i2c_read_register`) | `#define` alias |
+| `KC_BTN1/2/3` đổi thành `MS_BTN1/2/3` | `#define` alias |
+| Source gốc reference `isScrollMode/isBoostMode/isSlowMode` nhưng **không định nghĩa** → link fail | định nghĩa 3 flag + logic Ctrl×2 / Alt÷2 / CapsLock=scroll theo README gốc |
 
 ## Chênh so với gốc
 

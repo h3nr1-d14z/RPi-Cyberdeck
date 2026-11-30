@@ -13,6 +13,9 @@ qmk setup                      # theo docs.qmk.fm
 cp -r <repo>/QMK\ source\ code/bb9900  <qmk-dir>/keyboards/bb9900
 ```
 
+**QMK master yêu cầu thêm `keyboard.json`**: chép `firmware/remap-v2/keyboard.json` vào
+`keyboards/bb9900/keyboard.json`, nếu không CLI sẽ báo `Invalid keyboard: bb9900`.
+
 ## Remap chân theo PCB của mình
 
 PCB của ta khác PCB của ZitaoTech nên chân GPIO RP2040 có thể phải đổi. Đổi ở 3 chỗ, luôn

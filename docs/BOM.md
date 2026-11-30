@@ -18,7 +18,7 @@ Giá tham khảo USD; link tìm kiếm ổn định hơn link sản phẩm (list
 | 11 | PCB 2 lớp ×2 (carrier khuyến nghị 4 lớp) | 5 mỗi loại | $2–10 | [JLCPCB](https://jlcpcb.com) |
 | 12 | Cáp USB-A → USB-C (nối RP2040 vào hub) | 1 | 30–50k VND | [Shopee VN](https://shopee.vn/search?keyword=c%C3%A1p%20usb-a%20usb-c) |
 | 13 | Breakout micro-USB male (hub upstream vào OTG) | 1 | 10–20k VND | [Shopee VN](https://shopee.vn/search?keyword=micro%20usb%20male%20breakout) |
-| 14 | Case 3D print (tham chiếu STL HackberryPi_Zero) | 1 | 60–120k VND | dịch vụ in 3D VN |
+| 14 | Case 3D print (tham chiếu STL HackberryPi_Zero) | 1 | **150–300k VND** (~$6–12) in dịch vụ FDM PLA; ~50k vật liệu nếu tự in | [Good Gearz 1.200đ/g](https://goodgearz.com/bang-gia-in-3d) · [GN3D 900đ/g](https://gn3dstudio.com/en/pricing) |
 
 **Tổng ước tính: $55–75** tùy tỷ giá và vận chuyển (bản lắp sẵn $135–165).
 

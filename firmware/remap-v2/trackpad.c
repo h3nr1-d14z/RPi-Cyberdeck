@@ -7,6 +7,14 @@
  */
 #include "trackpad.h"
 
+/* QMK API drift (2024 -> master): GPIO/I2C helpers doi ten */
+#define setPinOutput    gpio_set_pin_output
+#define setPinInputHigh gpio_set_pin_input_high
+#define writePinHigh    gpio_write_pin_high
+#define writePinLow     gpio_write_pin_low
+#define i2c_writeReg    i2c_write_register
+#define i2c_readReg     i2c_read_register
+
 
 #define Trackpad_ADDR 0x3B
 
@@ -27,6 +35,13 @@
 #define BIT_MOTION_MOT (1 << 7)
 
 #define trackpad_timeout 100
+
+/* Flag mode ma keymap.c tham chieu qua extern. Ban goc ZitaoTech khong kem
+ * dinh nghia trong source cong bo -> khong link. Logic theo README goc:
+ * Ctrl = x2, Alt = /2, CapsLock = trackpad lam scroll wheel. */
+bool isScrollMode = false;
+bool isBoostMode  = false;
+bool isSlowMode   = false;
 
 
 void pointing_device_init(void) {
@@ -63,9 +78,18 @@ bool pointing_device_task(void) {
         x = ((x < 127) ? x : (x - 256)) * 2.0;
         y = ((y < 127) ? y : (y - 256)) * 2.0;
 
+        if (isSlowMode)  { x /= 2; y /= 2; }
+        if (isBoostMode) { x *= 2; y *= 2; }
+
         report_mouse_t currentReport = pointing_device_get_report();
-        currentReport.x= x;
-        currentReport.y= y;
+        if (isScrollMode) {
+            currentReport.v = y;   /* scroll wheel doc */
+            currentReport.x = 0;
+            currentReport.y = 0;
+        } else {
+            currentReport.x = x;
+            currentReport.y = y;
+        }
         pointing_device_set_report(currentReport);
     }
     return pointing_device_send();

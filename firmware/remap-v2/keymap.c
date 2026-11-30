@@ -5,6 +5,14 @@
  */
 #include QMK_KEYBOARD_H
 
+/* QMK API drift (2024 -> master): GPIO helpers doi ten */
+#define setPinOutput    gpio_set_pin_output
+#define writePinHigh    gpio_write_pin_high
+#define writePinLow     gpio_write_pin_low
+#define KC_BTN1         MS_BTN1
+#define KC_BTN2         MS_BTN2
+#define KC_BTN3         MS_BTN3
+
 #define pin_BLK_KBD GP0
 #define pin_BLK_TP GP29
 
