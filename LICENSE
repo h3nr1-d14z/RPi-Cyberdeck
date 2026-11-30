@@ -12,12 +12,6 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-Derivative portions of this project are based on open-source work by others,
-notably ZitaoTech (Hackberry-Pi_Zero, BB9900-USB-keyboard, MIT), the
-blackberry_trackpad notes by "stolen" (MIT), and the Raspberry Pi kernel
-overlay vc4-kms-dpi-hyperpixel4sq — their respective MIT license notices apply
-to those portions. See README.md "Credits" for the full list.
-
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
