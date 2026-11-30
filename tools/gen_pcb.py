@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""gen_pcb.py — single source of truth cho 4 file PCB của RPi-Cyberdeck.
+
+Sinh: hardware/{keyboard,carrier}/{*.net,*.kicad_sch} từ BẢNG THIẾT KẾ dưới đây,
+rồi tự validate chéo (label ↔ net, pin ↔ libpart, footprint ↔ component).
+
+Chạy:  python3 tools/gen_pcb.py           # sinh + validate
+       python3 tools/gen_pcb.py --check   # chỉ validate file hiện có
+
+Sửa thiết kế ở BẢNG (ROWS/COLS/POS/U1_NETS/CARRIER_BCM/...) rồi chạy lại —
+không sửa tay file .net/.kicad_sch.
+"""
+import os, re, sys, uuid as _uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(os.path.dirname(HERE), "hardware")
+
+# ============================ BẢNG THIẾT KẾ ============================
+# RP2040-Zero: chỉ 20 GPIO ra viền (GP0-15, GP26-29). GP16 = WS2812 on-board — KHÔNG dùng.
+ROWS = ["GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8"]          # ROW0..ROW7
+COLS = ["GP9", "GP10", "GP11", "GP12", "GP13", "GP14", "GP15"]           # COL0..COL6
+U1_NETS = {"GP0": "KBD_BL", "GP26": "TP_MOTION_N", "GP27": "TP_RST",
+           "GP28": "TP_SHUTDOWN_N", "GP29": "TP_BL",
+           "3V3": "+3V3", "GND": "GND"}
+# 42 vị trí phím (row, col) — thứ tự = LAYOUT trong info.json của BB9900-USB-keyboard (MIT)
+POS = [(6,0),(7,6),(2,0),(4,0),(0,0),(5,0),(3,0),
+       (1,1),(0,1),(1,3),(1,2),(4,2),(4,5),(1,5),(4,4),(1,4),(6,3),
+       (1,0),(0,3),(4,3),(2,2),(0,2),(0,5),(2,5),(2,4),(0,4),(6,4),
+       (5,1),(3,3),(5,3),(3,2),(5,2),(5,5),(3,5),(3,4),(5,4),(6,5),
+       (2,3),(2,1),(3,1),(4,1),(6,2)]
+DOME_CELL = (7, 5)   # dome switch trackpad = ô matrix trống duy nhất; qua J2.1 (COL5), J2.2→D43→ROW7
+
+# Carrier: BCM GPIO -> pad vật lý trên header 40-pin chuẩn Pi
+BCM2PAD = {0:27,1:28,2:3,3:5,4:7,5:29,6:31,7:26,8:24,9:21,10:19,11:23,12:32,13:33,
+           14:8,15:10,16:36,17:11,18:12,19:35,20:38,21:40,22:15,23:16,26:37,27:13}
+CARRIER_BCM = list(range(22)) + [22, 23, 26, 27]   # 26 tín hiệu; GPIO24/25 chủ động bỏ
+CARRIER_POWER = [("2","+5V"),("4","+5V"),("1","+3V3"),("6","GND"),("9","GND"),("14","GND")]
+
+# ============================ EMIT NETLIST ============================
+class Part:
+    def __init__(s, lib, part, desc, pins):
+        s.lib, s.part, s.desc, s.pins = lib, part, desc, pins
+P = {}
+def part(lib, name, desc, pins): P[(lib, name)] = Part(lib, name, desc, pins)
+
+part("Device","R","Resistor",[("1","","passive"),("2","","passive")])
+part("Device","C","Capacitor",[("1","","passive"),("2","","passive")])
+part("Device","D","Diode",[("1","A","passive"),("2","K","passive")])
+part("Transistor_FET","2N7002","N-MOSFET",[("1","G","passive"),("2","S","passive"),("3","D","passive")])
+part("Regulator_Linear","XC6206P182","LDO 1.8V 200mA",
+     [("1","VSS","power_in"),("2","VOUT","power_out"),("3","VIN","power_in")])
+part("Switch","SW_Push","Push switch",[("1","1","passive"),("2","2","passive")])
+EDGE = [f"GP{i}" for i in range(16)] + [f"GP{i}" for i in range(26, 30)]
+part("custom","RP2040-Zero","Waveshare RP2040-Zero module (GPIO16=WS2812 on-board; GP17-25 solder-only)",
+     [(n,"","passive") for n in EDGE] +
+     [("3V3","","power_out"),("GND","","power_in"),("VSYS","","power_in")])
+part("custom","Pogo_32Pads","32 pogo pin theo pad vat ly Pi Zero (pin num = so pad 1-40)",
+     [(str(i),"","passive") for i in range(1, 41)])
+for n in (30, 13, 2, 3, 4):
+    part("Connector_Generic", f"Conn_01x{n:02d}", f"Connector {n} pin",
+         [(str(i), "", "passive") for i in range(1, n + 1)])
+
+def build():
+    comps, nets = [], {}
+    def comp(ref, value, fp, key, note=None): comps.append(dict(ref=ref, value=value, fp=fp, key=key, note=note))
+    def net(name, *nodes):
+        if name in nets: nets[name].extend(nodes)
+        else: nets[name] = list(nodes)
+    def N(ref, pin, fn=None): return (ref, pin, fn)
+
+    R0603 = "Resistor_SMD:R_0603_1608Metric"; C0603 = "Capacitor_SMD:C_0603_1608Metric"
+    C0805 = "Capacitor_SMD:C_0805_2012Metric"; DSOD = "Diode_SMD:D_SOD-323F"
+    SWFP = "Button_Switch_SMD:SW_SPST_TL3342"; SOT = "Package_TO_SOT_SMD:SOT-23"
+    HDR = lambda n: "Connector_PinHeader_2.54mm:PinHeader_1x%02d_P2.54mm_Vertical" % n
+    kb, cr = [], {}
+
+    # ---------------- keyboard ----------------
+    comp("U1","RP2040-Zero","custom:RP2040-Zero",("custom","RP2040-Zero"),
+         "GPIO16 = WS2812 on-board KHONG dung; GP17-25 chi co diem han day")
+    comp("U2","XC6206P182",SOT,("Regulator_Linear","XC6206P182"),"DVDD 1.8V cho trackpad")
+    comp("Q1","2N7002",SOT,("Transistor_FET","2N7002"),"switch backlight ban phim")
+    comp("R1","3k",R0603,("Device","R"),"pull-up TP_SDA")
+    comp("R2","3k",R0603,("Device","R"),"pull-up TP_SCL")
+    comp("R3","200R",R0603,("Device","R"),"backlight trackpad")
+    comp("R4","1k",R0603,("Device","R"),"gate Q1")
+    comp("C1","1uF",C0603,("Device","C"),"3V3 decoupling")
+    comp("C2","1uF",C0603,("Device","C"),"1V8 decoupling")
+    comp("C3","10uF",C0805,("Device","C"),"3V3 bulk")
+    comp("J1","FPC_30P","custom:FPC_30P_0.3mm",("Connector_Generic","Conn_01x30"),
+         "flex phim 9900 - do continuity roi gan net ROW/COL vao pads")
+    comp("J2","FPC_13P_trackpad","custom:FPC_13P_0.3mm_dualrow",("Connector_Generic","Conn_01x13"),
+         "flex trackpad A320; Hirose FH35C-17S tham chieu")
+    comp("J4","KBD_BL",HDR(2),("Connector_Generic","Conn_01x02"),
+         "backlight flex phim, A/K xac dinh khi co flex")
+    for i in range(1, 43):
+        comp(f"SW{i}","SW_Push",SWFP,("Switch","SW_Push"),"switch trong flex phim / side button")
+    for i in range(1, 44):
+        comp(f"D{i}","1N4148W",DSOD,("Device","D"),"COL2ROW: anode=COL, cathode=ROW")
+
+    for i, (r, c) in enumerate(POS, 1):
+        net(f"KD{i}", N(f"SW{i}","2","2"), N(f"D{i}","1","A"))
+    row_nodes = {f"ROW{r}": [N("U1", ROWS[r])] for r in range(8)}
+    col_nodes = {f"COL{c}": [N("U1", COLS[c])] for c in range(7)}
+    for i, (r, c) in enumerate(POS, 1):
+        row_nodes[f"ROW{r}"].append(N(f"D{i}","2","K"))
+        col_nodes[f"COL{c}"].append(N(f"SW{i}","1","1"))
+    col_nodes[f"COL{DOME_CELL[1]}"].append(N("J2","1","1"))          # dome switch
+    net("KD43", N("J2","2","2"), N("D43","1","A"))
+    row_nodes[f"ROW{DOME_CELL[0]}"].append(N("D43","2","K"))
+    for k, v in row_nodes.items(): net(k, *v)
+    for k, v in col_nodes.items(): net(k, *v)
+    net("TP_SDA",        N("J2","9","9"),  N("R1","2","2"))
+    net("TP_SCL",        N("J2","11","11"), N("R2","2","2"))
+    net("TP_RST",        N("J2","8","8"),   N("U1","GP27"))
+    net("TP_MOTION_N",   N("J2","10","10"), N("U1","GP26"))
+    net("TP_SHUTDOWN_N", N("J2","13","13"), N("U1","GP28"))
+    net("BLKTP_K",       N("J2","3","3"),   N("R3","1","1"))
+    net("TP_BL",         N("R3","2","2"),   N("U1","GP29"))
+    net("+1V8",          N("J2","5","5"),   N("U2","2","VOUT"), N("C2","1","1"))
+    net("KBD_BL",        N("U1","GP0"),     N("R4","1","1"))
+    net("Q1G",           N("R4","2","2"),   N("Q1","1","G"))
+    net("BLK_K",         N("Q1","3","D"),   N("J4","2","2"))
+    net("+3V3", N("J2","6","6"), N("J2","4","4"), N("U2","3","VIN"), N("C1","1","1"),
+        N("C3","1","1"), N("R1","1","1"), N("R2","1","1"), N("J4","1","1"), N("U1","3V3"))
+    net("GND",  N("J2","7","7"), N("J2","12","12"), N("U2","1","VSS"), N("C1","2","2"),
+        N("C2","2","2"), N("C3","2","2"), N("Q1","2","S"), N("U1","GND"))
+    kb = (comps[:], dict(nets))
+
+    # ---------------- carrier ----------------
+    comps.clear(); nets.clear()
+    comp("POGO1","Pogo_32P","custom:Pogo_PiZero_32",("custom","Pogo_32Pads"),
+         "32 pogo dat theo pad vat ly Pi Zero; pin num = so pad vat ly (1-40)")
+    comp("JPWR","5V_in",HDR(2),("Connector_Generic","Conn_01x02"),"tu module IP5306 VOUT")
+    comp("JI2C","Stemma_I2C",HDR(4),("Connector_Generic","Conn_01x04"),"3V3/GND/SDA(GPIO10)/SCL(GPIO11)")
+    comp("JSPARE","GPIO22_23_GND",HDR(3),("Connector_Generic","Conn_01x03"),
+         "nut power / cam bien; GND de hoan thanh mach nut bam")
+    comp("C1","10uF",C0805,("Device","C"),"5V bulk")
+    phys = [(str(BCM2PAD[b]), f"GPIO{b}") for b in CARRIER_BCM] + CARRIER_POWER
+    phys.sort(key=lambda t: int(t[0]))
+    assert len(phys) == 32 and len({p for p, _ in phys}) == 32
+    for pad, nm in phys: net(nm, N("POGO1", pad))
+    net("+5V", N("JPWR","1","1"), N("C1","1","1"))
+    net("GND", N("JPWR","2","2"), N("C1","2","2"), N("JI2C","2","2"), N("JSPARE","3","3"))
+    net("+3V3", N("JI2C","1","1"))
+    net("SDA_GPIO10", N("JI2C","3","3"))
+    net("SCL_GPIO11", N("JI2C","4","4"))
+    net("GPIO22", N("JSPARE","1","1"))
+    net("GPIO23", N("JSPARE","2","2"))
+    cr = (comps[:], dict(nets))
+    return kb, cr
+
+def esc(s): return s.replace('"','')
+def emit_netlist(comps, nets, src):
+    L=['(export (version "E")',
+       '\t(design (source "%s") (date "2026-11-30") (tool "custom-pi gen_pcb.py"))'%esc(src),
+       '\t(components']
+    for c in comps:
+        lib, partn = c["key"]
+        L.append('\t\t(comp (ref "%s") (value "%s") (footprint "%s")'%(c["ref"],esc(c["value"]),esc(c["fp"])))
+        if c["note"]: L.append('\t\t\t(property (name "Note") (value "%s"))'%esc(c["note"]))
+        L.append('\t\t\t(libsource (lib "%s") (part "%s") (description "%s"))'%(lib,partn,esc(P[(lib,partn)].desc)))
+        L.append('\t\t\t(sheetpath (names "/") (tstamps "/"))')
+        L.append('\t\t)')
+    L.append('\t)')
+    L.append('\t(libparts')
+    seen = set()
+    for c in comps:
+        k = c["key"]
+        if k in seen: continue
+        seen.add(k); p = P[k]
+        L.append('\t\t(libpart (lib "%s") (part "%s") (description "%s")'%(p.lib,p.part,esc(p.desc)))
+        L.append('\t\t\t(pins')
+        for num, name, typ in p.pins:
+            nm = (' (name "%s")' % name) if name else ''
+            L.append('\t\t\t\t(pin (num "%s")%s (type "%s"))'%(num, nm, typ))
+        L.append('\t\t\t)')
+        L.append('\t\t)')
+    L.append('\t)')
+    L.append('\t(nets')
+    for code, (name, nodes) in enumerate(sorted(nets.items()), 1):
+        L.append('\t\t(net (code "%d") (name "%s")'%(code, esc(name)))
+        for ref, pin, fn in nodes:
+            fn = (' (pinfunction "%s")' % fn) if fn else ''
+            L.append('\t\t\t(node (ref "%s") (pin "%s")%s)'%(ref, pin, fn))
+        L.append('\t\t)')
+    L.append('\t)')
+    L.append(')')
+    return "\n".join(L) + "\n"
+
+# ============================ EMIT SCHEMATIC ============================
+def rect_pins(cols, y0, dx_left, dx_right):
+    n = len(cols)//2
+    return [(c, dx_left, y0-2.54*k, 0) for k, c in enumerate(cols[:n])] + \
+           [(c, dx_right, y0-2.54*k, 180) for k, c in enumerate(cols[n:])]
+GEO={}
+GEO[("Device","R")]      = dict(ref="R", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
+GEO[("Device","C")]      = dict(ref="C", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
+GEO[("Device","D")]      = dict(ref="D", rect=(-2.54,-2.54,2.54,2.54), pins=[("1",-5.08,0,0),("2",5.08,0,180)],
+    draw=[('poly',[-2.54,2.54,-2.54,-2.54,2.54,0,-2.54,2.54],'none'),('line',[2.54,-2.54,2.54,2.54],'none')])
+GEO[("Switch","SW_Push")]= dict(ref="SW", rect=(-2.54,-1.27,2.54,1.27), pins=[("1",-5.08,0,0),("2",5.08,0,180)],
+    draw=[('circ',[-2.54,0,0.635],'none'),('circ',[2.54,0,0.635],'none'),('line',[-2.54,0,2.54,0],'none')])
+GEO[("Transistor_FET","2N7002")] = dict(ref="Q", rect=(-5.08,-3.81,5.08,3.81),
+    pins=[("1",-7.62,2.54,0),("2",-7.62,-2.54,0),("3",7.62,0,180)])
+GEO[("Regulator_Linear","XC6206P182")] = dict(ref="U", rect=(-2.54,-2.54,2.54,2.54),
+    pins=[("3",-5.08,2.54,0),("2",5.08,2.54,180),("1",0,-5.08,90)])
+_g=[("GP%d"%k,-15.24,12.7-2.54*k,0) for k in range(10)] + \
+   [("GP%d"%k,15.24,12.7-2.54*k,180) for k in list(range(10,16))+list(range(26,30))] + \
+   [("3V3",-5.08,-15.24,90),("GND",0,-15.24,90),("VSYS",5.08,-15.24,90)]
+GEO[("custom","RP2040-Zero")] = dict(ref="U", rect=(-12.7,-12.7,12.7,15.24), pins=_g)
+GEO[("Connector_Generic","Conn_01x02")] = dict(ref="J", rect=(-2.54,-3.81,2.54,1.27),
+    pins=[("1",5.08,0,180),("2",5.08,-2.54,180)])
+GEO[("Connector_Generic","Conn_01x03")] = dict(ref="J", rect=(-2.54,-6.35,2.54,1.27),
+    pins=[(str(k),5.08,-2.54*(k-1),180) for k in range(1,4)])
+GEO[("Connector_Generic","Conn_01x04")] = dict(ref="J", rect=(-2.54,-8.89,2.54,1.27),
+    pins=[(str(k),5.08,-2.54*(k-1),180) for k in range(1,5)])
+GEO[("custom","Pogo_32Pads")] = dict(ref="POGO", rect=(-12.7,-26.67,12.7,26.67),
+    pins=rect_pins([str(i) for i in range(1,41)], 24.13, -15.24, 15.24))
+GEO[("Connector_Generic","Conn_01x30")] = dict(ref="J", rect=(-12.7,-20.32,12.7,20.32),
+    pins=rect_pins([str(i) for i in range(1,31)], 17.78, -15.24, 15.24))
+GEO[("Connector_Generic","Conn_01x13")] = dict(ref="J", rect=(-12.7,-10.16,12.7,10.16),
+    pins=rect_pins([str(i) for i in range(1,14)], 7.62, -15.24, 15.24))
+# power symbol: pin an giap tai goc, keo GND tu duoi (lib space Y-up -> xuat hien ben duoi khi mirror)
+GEO[("power","GND")] = dict(ref="#PWR", rect=(-1.27,-3.81,1.27,0), pins=[("1",0,0,90)],
+    draw=[('line',[0,0,0,-2.54],'none'),('line',[-1.27,-2.54,1.27,-2.54],'none'),
+          ('line',[-0.635,-3.30,0.635,-3.30],'none')])
+
+def _f(v):
+    s = ("%.2f" % v).rstrip('0').rstrip('.')
+    return s if s else "0"
+def _new_uuid(): return str(_uuid.uuid4())
+
+def emit_libsymbol(key):
+    g = GEO[key]; lib, part = key
+    # KiCad lib symbol: truc Y NGUOC voi schematic -> pin (dx, dy) trong GEO dat tai
+    # (dx, -dy) trong lib space; goc quay cung lat (90<->270).
+    AMIR = {0:0, 180:180, 90:270, 270:90}
+    L = ['(symbol "%s:%s"'%(lib, part),
+         '\t(pin_names (offset 0.254))','\t(exclude_from_sim no) (in_bom yes) (on_board yes)',
+         '\t(property "Reference" "%s" (at 0 %s 0) (effects (font (size 1.27 1.27))))'%(g["ref"],_f(g["rect"][3]+2.54)),
+         '\t(property "Value" "%s" (at 0 %s 0) (effects (font (size 1.27 1.27))))'%(part,_f(g["rect"][1]-2.54)),
+         '\t(property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))',
+         '\t(property "Datasheet" "~" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))',
+         '\t(symbol "%s_0_1"'%part,
+         '\t\t(rectangle (start %s %s) (end %s %s) (stroke (width 0.254) (type default)) (fill (type background)))'
+             %(_f(g["rect"][0]),_f(g["rect"][3]),_f(g["rect"][2]),_f(g["rect"][1]))]
+    for d in g.get("draw", []):
+        if d[0]=='poly':
+            pts=" ".join("(xy %s %s)"%(_f(d[1][i]),_f(d[1][i+1])) for i in range(0,len(d[1]),2))
+            L.append('\t\t(polyline (pts %s) (stroke (width 0.254) (type default)) (fill (type %s)))'%(pts,d[2]))
+        elif d[0]=='line':
+            L.append('\t\t(polyline (pts (xy %s %s) (xy %s %s)) (stroke (width 0.254) (type default)) (fill (type none)))'
+                     %(_f(d[1][0]),_f(d[1][1]),_f(d[1][2]),_f(d[1][3])))
+        elif d[0]=='circ':
+            L.append('\t\t(circle (center %s %s) (radius %s) (stroke (width 0.254) (type default)) (fill (type none)))'
+                     %(_f(d[1][0]),_f(d[1][1]),_f(d[1][2])))
+    L.append('\t)')
+    L.append('\t(symbol "%s_1_1"'%part)
+    for num,dx,dy,ang in g["pins"]:
+        if key == ("power","GND"):
+            L.append('\t\t(pin power_out line (at 0 0 270) (length 0) (hide)\n\t\t\t(name "GND" (effects (font (size 1.27 1.27))))'
+                     '\n\t\t\t(number "1" (effects (font (size 1.27 1.27)))))')
+            continue
+        if num[0].isalpha():
+            L.append('\t\t(pin passive line (at %s %s %s) (length 2.54)\n\t\t\t(name "%s" (effects (font (size 1.27 1.27))))'
+                     '\n\t\t\t(number "%s" (effects (font (size 1.27 1.27)))))'%(_f(dx),_f(-dy),_f(AMIR[ang]),num,num))
+        else:
+            L.append('\t\t(pin passive line (at %s %s %s) (length 2.54)\n\t\t\t(number "%s" (effects (font (size 1.27 1.27)))))'
+                     %(_f(dx),_f(-dy),_f(AMIR[ang]),num))
+    L.append('\t)')
+    L.append(')')
+    return L
+
+def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_at=None,
+             project="RPi-Cyberdeck"):
+    comps = {c["ref"]: dict(value=c["value"], fp=c["fp"], lib=c["key"][0], part=c["key"][1]) for c in comps}
+    root=_new_uuid()
+    L=['(kicad_sch (version 20231120) (generator "eeschema") (generator_version "8.0")',
+       '\t(uuid "%s")'%root, '\t(paper "A3")',
+       '\t(title_block (title "%s") (date "2026-11-30") (rev "1") '
+       '(comment 1 "sinh tu netlist bang tools/gen_pcb.py - ket noi bang global label"))'%title,
+       '\t(lib_symbols']
+    for k in sorted({(comps[r]["lib"], comps[r]["part"]) for r in placements}):
+        for line in emit_libsymbol(k): L.append(line)
+    L.append('\t)')
+    angmap={0:180,180:0,90:90,270:270}
+    for ref,(x,y) in placements.items():
+        c=comps[ref]; g=GEO[(c["lib"],c["part"])]
+        L.append('\t(symbol (lib_id "%s:%s") (at %s %s 0) (unit 1)'%(c["lib"],c["part"],_f(x),_f(y)))
+        L.append('\t\t(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)')
+        L.append('\t\t(uuid "%s")'%_new_uuid())
+        L.append('\t\t(property "Reference" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(ref,_f(x),_f(y+g["rect"][3]+2.54)))
+        L.append('\t\t(property "Value" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(c["value"],_f(x),_f(y+g["rect"][1]-2.54)))
+        L.append('\t\t(property "Footprint" "%s" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(c["fp"],_f(x),_f(y)))
+        L.append('\t\t(property "Datasheet" "~" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(_f(x),_f(y)))
+        for num,_,_,_ in g["pins"]:
+            L.append('\t\t(pin "%s" (uuid "%s"))'%(num,_new_uuid()))
+        L.append('\t\t(instances (project "%s" (path "/%s" (reference "%s") (unit 1))))'%(project,root,ref))
+        L.append('\t)')
+        for num,dx,dy,ang in g["pins"]:
+            nm = pinnet.get((ref,num))
+            if nm is None: continue
+            L.append('\t(global_label "%s" (shape input) (at %s %s %s) (effects (font (size 1.27 1.27))) (uuid "%s"))'
+                     %(nm,_f(x+dx),_f(y+dy),_f(angmap[ang]),_new_uuid()))
+    for (x1,y1,x2,y2) in wires:
+        L.append('\t(wire (pts (xy %s %s) (xy %s %s)) (stroke (width 0) (type default)) (uuid "%s"))'
+                 %(_f(x1),_f(y1),_f(x2),_f(y2),_new_uuid()))
+    for ref,pin in (no_conns or []):
+        g = GEO[(comps[ref]["lib"], comps[ref]["part"])]
+        dx,dy,ang = next(p[1:] for p in g["pins"] if p[0]==pin)
+        x,y = placements[ref]
+        L.append('\t(no_connect (at %s %s) (uuid "%s"))'%(_f(x+dx),_f(y+dy),_new_uuid()))
+    if gnd_at:
+        gx,gy = gnd_at
+        L.append('\t(symbol (lib_id "power:GND") (at %s %s 0) (unit 1)'%(_f(gx),_f(gy)))
+        L.append('\t\t(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)')
+        L.append('\t\t(uuid "%s")'%_new_uuid())
+        L.append('\t\t(property "Reference" "#PWR01" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(_f(gx+2.54),_f(gy)))
+        L.append('\t\t(property "Value" "GND" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(_f(gx),_f(gy+2.54)))
+        L.append('\t\t(property "Footprint" "" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(_f(gx),_f(gy)))
+        L.append('\t\t(property "Datasheet" "~" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(_f(gx),_f(gy)))
+        L.append('\t\t(pin "1" (uuid "%s"))'%_new_uuid())
+        L.append('\t\t(instances (project "%s" (path "/%s" (reference "#PWR01") (unit 1))))'%(project,root))
+        L.append('\t)')
+    L.append('\t(sheet_instances (path "/" (page "1")))')
+    L.append(')')
+    return "\n".join(L) + "\n"
+
+U = 1.27  # luoi ket noi KiCad
+def sch_placements():
+    # moi toa do la boi so cua 1.27mm
+    kb_place = {"U1":(40,48),"U2":(39,87),"Q1":(67,87),"R1":(94,79),"R2":(94,87),"R3":(94,94),
+                "R4":(94,102),"C1":(118,79),"C2":(118,87),"C3":(118,94),"J4":(142,94),
+                "J2":(220,47),"J1":(220,102),"D43":(200,67)}
+    kb_wires = []
+    for i in range(42):
+        col, row = i//6, i%6
+        sx, sy = 24+41*col, 146+14*row
+        kb_place[f"SW{i+1}"] = (sx,sy); kb_place[f"D{i+1}"] = (sx+17,sy)
+        kb_wires.append((sx+4, sy, sx+13, sy))
+    kb_place = {k:(x*U, y*U) for k,(x,y) in kb_place.items()}
+    kb_wires = [(x1*U,y1*U,x2*U,y2*U) for x1,y1,x2,y2 in kb_wires]
+    cr_place = {"POGO1":(48,86),"JPWR":(118,47),"JI2C":(118,61),"JSPARE":(118,74),"C1":(146,47)}
+    cr_place = {k:(x*U, y*U) for k,(x,y) in cr_place.items()}
+    kb_no_conns = [("J1", str(i)) for i in range(1,31)] + [("U1","VSYS")]
+    cr_no_conns = [("POGO1", p) for p in ("17","18","20","22","25","30","34","39")]
+    kb_gnd = tuple(map(lambda v: v*U, (kb_place["C1"][0]/U+4, kb_place["C1"][1]/U)))
+    return kb_place, kb_wires, cr_place, kb_no_conns, cr_no_conns, kb_gnd
+
+# ============================ VALIDATE ============================
+def parse(s):
+    tok = re.findall(r'\(|\)|"[^"]*"|[^\s()]+', s); stack, out = [], None
+    for t in tok:
+        if t=='(':
+            new=[]
+            if stack: stack[-1].append(new)
+            stack.append(new)
+            if out is None: out=new
+        elif t==')': stack.pop()
+        else: stack[-1].append(t)
+    assert not stack, "ngoac le"
+    return out
+def q(x): return x.strip('"')
+def find(x, tag):
+    acc=[]
+    if isinstance(x,list):
+        if x and x[0]==tag: acc.append(x)
+        for y in x[1:]: acc.extend(find(y, tag))
+    return acc
+
+def validate(root):
+    for board, sch, net in (("keyboard", "keyboard.kicad_sch", "keyboard.net"),
+                            ("carrier", "carrier.kicad_sch", "carrier.net")):
+        comps, libpins, nets = {}, {}, {}
+        tree = parse(open(os.path.join(root, board, net)).read())
+        sec = {t[0]: t for t in tree[2:]}
+        for c in sec['components'][1:]:
+            kids = {x[0]: x for x in c[1:] if isinstance(x, list)}
+            comps[q(kids['ref'][1])] = dict(value=q(kids['value'][1]), fp=q(kids['footprint'][1]),
+                lib=q(kids['libsource'][1][1]), part=q(kids['libsource'][2][1]))
+        for lp in sec['libparts'][1:]:
+            pl=[x for x in lp if isinstance(x,list) and x[0]=='pins'][0]
+            libpins[(q(lp[1][1]),q(lp[2][1]))]=[q(x[1][1]) for x in pl[1:]]
+        for n in sec['nets'][1:]:
+            nets[q(n[2][1])]=[(q(nd[1][1]),q(nd[2][1])) for nd in n[3:] if isinstance(nd,list)]
+        pnet = {}
+        for name, nodes in nets.items():
+            for r,p in nodes: pnet[(r,p)] = name
+        stree = parse(open(os.path.join(root, board, sch)).read())
+        uitems=[x for x in stree[1:] if isinstance(x,list) and x[0]=='uuid']
+        assert len(uitems)==1
+        labels=[]; wires=0; by_ref={}
+        for item in stree:
+            if not isinstance(item,list): continue
+            if item[0]=='global_label': labels.append(q(item[1]))
+            elif item[0]=='wire': wires+=1
+            elif item[0]=='symbol':
+                props={q(x[1]):q(x[2]) for x in item[1:] if isinstance(x,list) and x[0]=='property'}
+                by_ref[props["Reference"]]=item
+        assert wires == (42 if board=="keyboard" else 0), (board, wires)
+        real = {r:i for r,i in by_ref.items() if not r.startswith("#")}
+        assert set(real)==set(comps), board
+        for ref,item in real.items():
+            kids={x[0]:x for x in item[1:] if isinstance(x,list)}
+            props={q(x[1]):q(x[2]) for x in item[1:] if isinstance(x,list) and x[0]=='property'}
+            assert props["Footprint"]==comps[ref]["fp"] and props["Value"]==comps[ref]["value"], ref
+            assert q(kids['lib_id'][1])=="%s:%s"%(comps[ref]["lib"],comps[ref]["part"]), ref
+            assert {q(x[1]) for x in item[1:] if isinstance(x,list) and x[0]=='pin'}==set(libpins[(comps[ref]["lib"],comps[ref]["part"])]), ref
+            paths=find(item,'path')
+            assert len(paths)==1 and q(paths[0][1])=="/"+q(uitems[0][1]), ref
+        assert not [l for l in labels if l not in nets], board+": label le"
+        assert not [n for n in nets if n not in set(labels)], board+": net thieu label"
+        # domain checks
+        if board=="keyboard":
+            assert ("J2","4") in nets["+3V3"], "J2.4 phai thuoc +3V3"
+            assert all(f"ROW{i}" in nets for i in range(8)) and all(f"COL{i}" in nets for i in range(7))
+            assert "J3" not in comps, "J3 da bi loai"
+        else:
+            assert len(nets["GND"])>=5 and "GPIO24" not in nets and "GPIO25" not in nets
+        print("[%s] comps=%d nets=%d labels=%d wires=%d OK"%(board,len(comps),len(nets),len(labels),wires))
+
+def main():
+    check_only = "--check" in sys.argv
+    if not check_only:
+        (kb, cr) = build()
+        kb_comps, kb_nets = kb; cr_comps, cr_nets = cr
+        os.makedirs(os.path.join(ROOT,"keyboard"), exist_ok=True)
+        os.makedirs(os.path.join(ROOT,"carrier"), exist_ok=True)
+        open(os.path.join(ROOT,"keyboard","keyboard.net"),"w").write(
+            emit_netlist(kb_comps, kb_nets, "hardware/keyboard/keyboard.net"))
+        open(os.path.join(ROOT,"carrier","carrier.net"),"w").write(
+            emit_netlist(cr_comps, cr_nets, "hardware/carrier/carrier.net"))
+        kbp, kbw, crp, kbn, crn, kbg = sch_placements()
+        kbpn = {}
+        for name, nodes in kb_nets.items():
+            for r, p, _ in nodes: kbpn[(r,p)] = name
+        crpn = {}
+        for name, nodes in cr_nets.items():
+            for r, p, _ in nodes: crpn[(r,p)] = name
+        open(os.path.join(ROOT,"keyboard","keyboard.kicad_sch"),"w").write(
+            emit_sch("RPi-Cyberdeck keyboard (BB9900 + trackpad A320)", kb_comps, kb_nets, kbpn, kbp, kbw,
+                     no_conns=kbn, gnd_at=kbg))
+        open(os.path.join(ROOT,"carrier","carrier.kicad_sch"),"w").write(
+            emit_sch("RPi-Cyberdeck pogo carrier (Pi Zero 2 W)", cr_comps, cr_nets, crpn, crp, [],
+                     no_conns=crn))
+    validate(ROOT)
+    print("ALL CHECKS PASSED")
+
+if __name__ == "__main__":
+    main()

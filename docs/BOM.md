@@ -1,25 +1,32 @@
-# BOM — giá tham khảo (USD, AliExpress/JLCPCB, 2026-11)
+# BOM — nguồn giá rẻ nhất tìm được (2026-11)
 
-Ship về VN: AliExpress ~2–3 tuần; hàng "tháo máy" (flex, trackpad) mua nhiều hơn cần 20–30%
-để dự phòng hàng lỗi.
+Ship về VN: AliExpress ~2–3 tuần; hàng tháo máy (flex/trackpad) mua dư 20–30% dự phòng lỗi.
+Giá tham khảo USD; link tìm kiếm ổn định hơn link sản phẩm (listings hay chết).
 
-| # | Linh kiện | Thông số | Số lượng | ~USD/tổng | Nguồn |
-|---|---|---|---|---|---|
-| 1 | Raspberry Pi Zero 2 W | không header | 1 | 17–22 | AliExpress (Shopee VN bị kẹt giá ~700k–1tr VND, so sánh trước khi mua) |
-| 2 | Panel LCD trơn 4" 720×720 | ST7701, IPS, DPI interface, không touch | 1 | 8–14 | AliExpress/Taobao — từ khóa "4 inch 720*720 ST7701" |
-| 3 | Flex bàn phím BlackBerry 9900 | tháo máy, kèm FPC nếu may | 2 (dự phòng) | 8–10 | AliExpress/eBay — "BlackBerry 9900 keypad flex" |
-| 4 | Trackpad quang 9900 (Avago ADBS-A320) | tháo máy, kèm flex | 2 (dự phòng) | 6–8 | AliExpress/eBay — "BlackBerry 9900 optical trackpad" |
-| 5 | RP2040-Zero module | Waveshare, hàn thủ công được nhờ pads castellated | 1 | 2.5–4 | AliExpress |
-| 6 | IP5306 + holder BL-5C + pin BL-5C | nguồn 5V 2A, sạc USB-C 1A | 1 bộ | 5–7 | Shopee VN / AliExpress |
-| 7 | Hub USB SL2.1A + USB-A ×2 | USB 2.0 | 1 | 1.5 | JLCPCB parts / LCSC |
-| 8 | FPC connector 0.3mm | đúng pitch flex phím và trackpad (đo khi có hàng) | 4 | 3–5 | LCSC / AliExpress |
-| 9 | LDO 1.8V (XC6206P182) + SMD misc | cấp DVDD trackpad, pull-up I2C 3k | 1 bộ | 1 | LCSC |
-| 10 | PCB 2 lớp ×2 | board phím ~70×40mm, carrier pogo ~65×30mm | 5 mỗi loại | 6–10 | JLCPCB |
-| 11 | Pogo pin ~36 chân | series P75 hoặc P50, đầu nhọn/gọt, gold | 40 (dự phòng) | 4–6 | AliExpress/LCSC — "pogo pin P75" |
-| 12 | Case 3D print | FDM, tham chiếu STL HackberryPi_Zero | 1 | 6–10 | dịch vụ in 3D VN |
-| 13 | SD 16–32GB + micro-USB breakout (OTG) + dây, ốc | — | 1 bộ | 8–10 | Shopee VN |
+| # | Linh kiện | SL | Giá rẻ nhất tìm thấy | Link |
+|---|---|---|---|---|
+| 1 | Raspberry Pi Zero 2 W (không header) | 1 | $15–18 (AliExpress) | [AE search](https://www.aliexpress.com/w/wholesale-raspberry-pi-zero-2-w.html) · [Shopee VN](https://shopee.vn/search?keyword=raspberry%20pi%20zero%202%20w) |
+| 2 | Panel LCD 4" 720×720 trơn (TL040HDS20 loại HackberryPi, RGB TTL không touch) | 1 | £28.30 PiHut (chính nguồn); Taobao/AE bare panel $10–15 | [PiHut](https://thepihut.com/products/square-rgb-666-ttl-tft-display-4-720x720-no-touchscreen-tl040hds20-b1502a) · [AE search "720 720 ips tft"](https://www.aliexpress.com/w/wholesale-720-720-ips-tft.html) |
+| 3 | Flex bàn phím BlackBerry 9900 (tháo máy) | 2 | $3–6 | [AE search](https://www.aliexpress.com/w/wholesale-blackberry-9900-keyboard.html) · [eBay search](https://www.ebay.com/sch/i.html?_nkw=blackberry+9900+keyboard+flex) |
+| 4 | Trackpad quang 9900 / ADBS-A320 (tháo máy, kèm flex) | 2 | $5–10 | [eBay category BlackBerry trackpad](https://www.ebay.co.uk/b/BlackBerry-Mobile-Phone-Trackpad/176726/bn_178928) · [AE search](https://www.aliexpress.com/w/wholesale-blackberry-9900-trackpad.html) |
+| 5 | RP2040-Zero module | 1 | $2.5–3.5 AE ($3.99 giá Waveshare) | [AE search](https://www.aliexpress.com/w/wholesale-rp2040-zero.html) · [Waveshare](https://www.waveshare.com/rp2040-zero.htm) |
+| 6 | Module nguồn IP5306 (USB-C, 5V/2A) | 1 | $0.9–1.5 | [AE search](https://www.aliexpress.com/w/wholesale-ip5306-power-bank-module.html) |
+| 7 | Pin Nokia BL-5C + holder | 1+1 | 60–90k VND (~$3–4) | [Shopee VN](https://shopee.vn/search?keyword=pin%20bl-5c) |
+| 8 | Pogo pin P75-B1 (Ø1.02mm, 3A) | 40 (mua gói 100) | ~$5–10/100pcs AE; $20/100pcs US | [AE search](https://www.aliexpress.com/w/wholesale-p75-b1-pogo-pin.html) · [LCSC](https://www.lcsc.com/search?q=P75-B1) |
+| 9 | FPC connector 0.3mm (đúng pitch khi đo flex) | 4 | $0.2–0.5/cái | [LCSC search FPC 0.3](https://www.lcsc.com/search?q=fpc%20connector%200.3mm) |
+| 10 | LDO XC6206P182 + SMD misc (pull-up 3k, 2N7002, caps) | 1 bộ | <$1 tổng | [LCSC](https://www.lcsc.com/search?q=XC6206P182) |
+| 11 | PCB 2 lớp ×2 (carrier khuyến nghị 4 lớp) | 5 mỗi loại | $2–10 | [JLCPCB](https://jlcpcb.com) |
+| 12 | Cáp USB-A → USB-C (nối RP2040 vào hub) | 1 | 30–50k VND | [Shopee VN](https://shopee.vn/search?keyword=c%C3%A1p%20usb-a%20usb-c) |
+| 13 | Breakout micro-USB male (hub upstream vào OTG) | 1 | 10–20k VND | [Shopee VN](https://shopee.vn/search?keyword=micro%20usb%20male%20breakout) |
+| 14 | Case 3D print (tham chiếu STL HackberryPi_Zero) | 1 | 60–120k VND | dịch vụ in 3D VN |
 
-**Tổng ước tính: $70–85** (so với bản lắp sẵn $135–165 trên Elecrow/Tindie).
+**Tổng ước tính: $55–75** tùy tỷ giá và vận chuyển (bản lắp sẵn $135–165).
 
-Mua dư mục 3–4 là bắt buộc: flex/trackpad tháo máy tỷ lệ chết đến tay cao và hàn FPC
-0.3mm dễ hỏng flex.
+Ghi chú chọn nguồn rẻ nhất:
+- **Pi Zero 2 W**: AE rẻ hơn Shopee VN rõ (Shopee bị kẹt 700k–1tr VND). Đợi sale/coin.
+- **Panel 720×720**: PiHut là giá tham chiếu panel *đúng model* HackberryPi dùng; tìm "TL040HDS20"
+  trên Taobao/1688 rẻ hơn nhiều nếu có kênh order TQ.
+- **Flex + trackpad 9900**: giá dao động mạnh theo người bán; mua của người bán có ảnh thật
+  flex nguyên vẹn, và mua 2–3 bộ dự phòng vì tỷ lệ hỏng cao.
+- **IP5306**: mua module có sẵn (~$1) rẻ và nhanh hơn tự lắp chip; chọn bản có nút reset
+  (giúp "keep-alive" tránh auto-shutdown, xem docs/power.md).

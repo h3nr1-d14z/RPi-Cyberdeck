@@ -6,10 +6,13 @@ khớp `info.json` gốc.
 
 | Board | File | Nội dung |
 |---|---|---|
-| Bàn phím | `keyboard/keyboard.kicad_sch` | Schematic KiCad (A3): 99 symbols, 229 global label, 42 wire nối SW→D |
-| Bàn phím | `keyboard/keyboard.net` | Netlist: 99 components, 71 nets, 228 nodes |
-| Carrier pogo | `carrier/carrier.kicad_sch` | Schematic KiCad (A3): 5 symbols, 42 global label |
-| Carrier pogo | `carrier/carrier.net` | Netlist: 5 components, 31 nets, 42 nodes |
+| Bàn phím | `keyboard/keyboard.kicad_sch` | Schematic KiCad (A3): 98 symbols, 227 global label, 42 wire nối SW→D |
+| Bàn phím | `keyboard/keyboard.net` | Netlist: 98 components, 71 nets |
+| Carrier pogo | `carrier/carrier.kicad_sch` | Schematic KiCad (A3): 5 symbols, 43 global label |
+| Carrier pogo | `carrier/carrier.net` | Netlist: 5 components, 31 nets |
+
+Cả 4 file sinh tự động từ **`tools/gen_pcb.py`** — bảng thiết kế nằm trong script; sửa bảng rồi
+chạy `python3 tools/gen_pcb.py` để regenerate + validate, không sửa tay file sinh ra.
 
 ## Mở file ra xem
 
@@ -80,7 +83,7 @@ chiều ngang 54.97mm (9900: 56.91mm), chỉnh vỏ nhẹ.
 
 - Carrier cấp 5V từ IP5306 lên Pi qua 2 pogo 5V (pad 2/4) + 3 pogo GND (pad 6/9/14); hub nối
   data-only vào cổng OTG micro-USB — xem `docs/power.md`.
-- USB của RP2040 đến hub bằng **cáp USB-A → USB-C bán sẵn**, không qua PCB — J3 chỉ lấy
-  3V3/GND từ module. Đặt module sao cho cổng USB-C + nút BOOT chạm được để nạp firmware.
+- USB của RP2040 đến hub bằng **cáp USB-A → USB-C bán sẵn**, không qua PCB. Đặt module sao
+  cho cổng USB-C + nút BOOT chạm được để nạp firmware.
 - Chức năng từng GPIO trên carrier: `docs/display.md` + `docs/pinout.md`. GPIO24/25 chủ động
   không đưa lên pogo.
