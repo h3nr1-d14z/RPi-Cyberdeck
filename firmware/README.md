@@ -1,5 +1,8 @@
 # Firmware bàn phím (RP2040)
 
+**Bộ file remap v2 sẵn dùng nằm ở [`remap-v2/`](remap-v2/) — chép đè lên source gốc rồi
+compile, không phải sửa tay.** Phần dưới là quy trình chi tiết.
+
 Tái dùng QMK source của [ZitaoTech/BB9900-USB-keyboard](https://github.com/ZitaoTech/BB9900-USB-keyboard)
 (MIT — giữ nguyên copyright notice trong các file fork).
 
