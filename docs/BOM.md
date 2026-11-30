@@ -34,3 +34,43 @@ Ghi chú chọn nguồn rẻ nhất:
   flex nguyên vẹn, và mua 2–3 bộ dự phòng vì tỷ lệ hỏng cao.
 - **IP5306**: mua module có sẵn (~$1) rẻ và nhanh hơn tự lắp chip; chọn bản có nút reset
   (giúp "keep-alive" tránh auto-shutdown, xem docs/power.md).
+
+## Nguồn mua tại Việt Nam (khảo sát 2026-12-01)
+
+Giá đọc từ trang shop ngày khảo sát — **gọi/nhắn shop xác nhận trước khi mua**. Trang tìm kiếm
+Shopee/Lazada không đọc được tự động, nên các mục "tìm Shopee" chưa có giá kiểm chứng.
+
+| Linh kiện | Nguồn VN tốt nhất tìm được | Giá | Ghi chú / phương án khác |
+|---|---|---|---|
+| Pi Zero 2 W | [hshop.vn](https://hshop.vn/may-tinh-raspberry-pi-zero-2-w) | 729.000đ (gồm VAT, còn hàng, BH 1 năm) | raspberrypi.vn từ 890.000đ chưa VAT. Giá AE ($15–18) chưa kiểm chứng, cộng ship + thuế thì chênh ít |
+| Panel TL040HDS20-B1502A | **Không thấy shop VN** | — | [Adafruit #5795](https://www.adafruit.com/product/5795) đúng mã, $29.95; AE chỉ mua nếu người bán ghi đúng mã TL040HDS20-B1502A. **Không** mua bản 480×480, bản HDMI của Waveshare, hay bản có touch |
+| RP2040-Zero | Chưa thấy shop VN (hshop/icdayroi/linhkienchatluong không có) | — | Tìm Shopee "RP2040-Zero" hoặc AE (~$3–4). **Không** thay bằng RP2350-Zero (hshop 162k) — khác chip, firmware không chạy |
+| Bàn phím 9900/9930 | [didongcaocap.vn](https://didongcaocap.vn/ban-phim-blackberry-99009930-bold/) (HN 129E Cự Lộc / HCM 187A 3/2 Q.11) · [blackberryhanoi.vn](https://blackberryhanoi.vn/ban-phim-blackberry-9900) (336 Cầu Giấy) | ~150.000đ/cái | Hỏi rõ **có flex + đèn nền**, xin ảnh trước khi trả tiền |
+| Trackpad 9900 (ADBS-A320) | Hỏi 2 shop trên | chưa có giá | Trackpad nằm chung cụm bàn phím (iFixit) — hỏi mua nguyên cụm phím + trackpad tháo máy |
+| Pogo P75-A2 ×100 | Chưa thấy shop VN | — | [PMD Way](https://pmdway.com/products/p75-a2-16-54-x-1-3mm-pogo-pins-100-pack) $6.95/100 free ship; thử Shopee "kim test P75-A2", "pogo pin P75" |
+| Module sạc/boost IP5306 | [icdayroi](https://icdayroi.com/mach-sac-pin-du-phong-5v2a-ra-2-cong-usb) mạch dự phòng 5V2A | 24.000đ | Trang không ghi chip — hỏi có phải IP5306 không. Bản Type-C 1A (8k) **không đủ 2A** |
+| Pin BL-5C + đế | Chợ phụ kiện điện thoại (Lê Thánh Tông HN, Trần Hưng Đạo HCM), Shopee "đế pin BL-5C" | chưa có giá | Tránh pin cũ (Chợ Tốt 39k/viên, không BH) |
+| Hub SL2.1A | Chưa thấy shop VN | — | Shopee "mạch hub USB SL2.1A"/AE; chip trần LCSC C192893 ~$0.2 |
+| Micro-USB **đực** breakout (có chân ID) | Chưa thấy (icdayroi chỉ có loại cái) | — | Shopee "micro USB đực breakout 5 pin" / AE ~$1 |
+| In vỏ 3D (~50g PLA) | Hỏi shop in FB/Zalo | chưa có giá | Riêng nhựa ~180–500đ/g → 10–25k vật liệu |
+
+### Linh kiện SMD — [icdayroi.com](https://icdayroi.com) có sẵn phần lớn
+
+| Linh kiện | icdayroi | Giá |
+|---|---|---|
+| AO3400A | `/ao3400a-mosfet-sot23-3-n-1ch-5a-30v-umw` | 1.500đ/con |
+| 1N4148WS (SOD-323) | `/1n4148ws` | 2.000đ/10 con → 50 con ≈ 10.000đ |
+| Trở 0603 từng giá trị | gói 100 con | ~4.000đ/giá trị (đừng mua sổ 170 giá trị 475k) |
+| Tụ 0603/0805 | gói 10 | ~2.000đ (kiểm tra có 1µF, 4.7µF/25V, 10µF) |
+| Cuộn cảm 4.7µH CD43 (~4×4mm) | `/cuon-cam-4-7uh-cd43` | 5.000đ/10 — **kiểm tra Isat ≥1.5A và kích thước pad** trước khi chốt footprint L1 |
+| Socket FPC 40P 0.5mm (loại thường) | `/socket-fpc-0-5mm-40p-top`, `-bottom` | 6.000đ — **khác footprint XF2M** và chỉ tiếp xúc 1 mặt, xem lưu ý dưới |
+
+**Không thấy ở VN → đặt chung một đơn LCSC** (gộp ship; LCSC tính ship theo cân nặng, thuế
+NK/VAT người mua trả, xem giá ship trong giỏ hàng với địa chỉ VN):
+MT3540-F23 (C181783) hoặc TPS61040DBVR (C7722), ME6211**C33**M5G (C82942; icdayroi chỉ có
+bản C28 2.8V), XC6206P**18**2MR (icdayroi chỉ có bản 3.3V), Omron XF2M-4015-1A (C225713),
+FH35C-17S-0.3SHW(50) (C2889268), B5819W, zener 18V 1W gói SMA.
+
+**Lưu ý connector panel:** socket FPC 6k của icdayroi rẻ nhưng (1) footprint khác Omron XF2M,
+phải đổi footprint J3 trong `gen_pcb.py` theo bản vẽ socket đã mua; (2) chỉ tiếp xúc 1 mặt →
+phải xác định mặt pad của FPC panel trước. XF2M (tiếp xúc 2 mặt) đắt hơn nhưng an toàn.
