@@ -47,6 +47,9 @@ module RP2040-Zero hàn thủ công được thay vì chip bóc, và toàn bộ 
 | [docs/power.md](docs/power.md) | IP5306 + BL-5C, hub USB, đường OTG |
 | [firmware/README.md](firmware/README.md) | Build firmware phím từ QMK source gốc |
 
+> 🤖 **AI agents** (Claude/Codex/Cursor/Copilot...): đọc [`AGENTS.md`](AGENTS.md) trước khi sửa bất kỳ
+> thứ gì — đặc biệt quy tắc không sửa tay các file `hardware/` (chúng được sinh từ `tools/gen_pcb.py`).
+
 ## Phases
 
 1. **Đặt hàng linh kiện** theo [BOM](docs/BOM.md) — flex 9900 và trackpad tháo máy là mặt hàng
