@@ -7,12 +7,15 @@ Instructions for AI coding agents working in this repository.
 DIY pocket Linux terminal ("cyberdeck"): Raspberry Pi Zero 2 W + BlackBerry 9900 keyboard +
 Avago ADBS-A320 optical trackpad + bare 4" 720×720 ST7701 panel on DPI, powered by
 IP5306 + Nokia BL-5C. Cost-optimized, build-it-yourself variant of ZitaoTech's
-HackberryPi Zero (~$55–85 BOM vs $135–165 assembled).
+HackberryPi Zero (~$65–120 BOM, +~$22 with the PiHut panel, vs $135–165 assembled).
 
 **Status (2026-11):** design phase. Schematics + netlists exist and are validated
 (real KiCad 10 ERC = 0 errors; exported netlists match generated `.net` files node-for-node).
 Firmware remap v2 compiles on QMK master and a prebuilt `.uf2` is committed.
-**Not yet done:** KiCad footprints, PCB layout, flex pinout probing (needs physical parts).
+**Not yet done:** KiCad footprints, PCB layout, flex pinout probing (needs physical parts),
+**panel FPC connector on the carrier** (DPI/SPI/backlight nets currently end at the pogo
+pins — `gen_pcb.py` prints a single-node-net warning for the carrier until this exists),
+and the 13→17 pad mapping of the trackpad FPC (FH35C-17S).
 
 ## Repository map
 
@@ -25,7 +28,8 @@ Firmware remap v2 compiles on QMK master and a prebuilt `.uf2` is committed.
 | `hardware/keyboard/{keyboard.kicad_sch,keyboard.net}` | Keyboard PCB (RP2040 + 8×7 matrix + trackpad) |
 | `hardware/carrier/{carrier.kicad_sch,carrier.net}` | Pogo-pin carrier for Pi Zero 2 W (power + DPI + I2C) |
 | `tools/gen_pcb.py` | **Generator + validator for all 4 hardware files** |
-| `firmware/remap-v2/{info.json,keyboard.json,trackpad.c,keymap.c,README.md,prebuilt/*.uf2}` | Drop-in QMK files with the pin remap applied |
+| `hardware/README.md` | Generated-file status, custom footprints to draw, flex probing procedure, SW↔matrix table |
+| `firmware/remap-v2/{keyboard.json,config.h,trackpad.c,keymap.c,README.md,prebuilt/*.uf2}` | Drop-in QMK files with the pin remap + upstream bug fixes applied |
 | `firmware/README.md` | QMK build procedure + remap rationale |
 
 Human-facing docs are in **Vietnamese**; keep that convention. Commit subjects in English.
@@ -42,28 +46,38 @@ python3 tools/gen_pcb.py --check  # validate existing files only
 ```
 
 Any hardware change = edit the tables → rerun the script → commit script + outputs together.
-`gen_pcb.py` validates cross-file consistency (labels ↔ nets, pins ↔ libparts, footprints);
-do not bypass it.
+`gen_pcb.py` validates cross-file consistency (labels ↔ nets, every label sits on the pin of
+its node — positions computed from the `lib_symbols` embedded in the `.kicad_sch`, every node
+is a real libpart pin, no pin on two nets, footprints) plus domain invariants; do not bypass
+it. UUIDs are deterministic (uuid5), so regenerating with unchanged tables yields no diff.
 
 ## Domain facts (do not re-derive, do not break)
 
 - **BCM GPIO ≠ physical header pad.** GPIO0 is pad 27, GPIO1 is pad 28… full map in
   `docs/pinout.md` and `BCM2PAD` in `gen_pcb.py`. The carrier places pogo pins by physical pad.
-- **DPI overlay** `vc4-kms-dpi-hyperpixel4sq` (in-tree RPi kernel overlay) claims GPIO0–21,
-  plus SPI panel-init on 18/26/27 and backlight on 19; I2C bit-bang on 10/11; 22/23 spare;
-  24/25 intentionally not carried to pogo.
+- **DPI overlay** `vc4-kms-dpi-hyperpixel4sq` (in-tree RPi kernel overlay) uses **all of
+  GPIO0–27**: DPI `dpi_18bit_cpadhi_gpio0` = GPIO 0–9, 12–17, 20–25 (verified in rpi-6.6.y
+  `broadcom/bcm270x.dtsi`); SPI panel-init SCK 27 / MOSI 26 / CS 18; backlight 19; i2c-gpio
+  SDA 10 / SCL 11. No spare Pi GPIO. The carrier carries all 28 GPIOs + 6 power pads = 34
+  pogo pins. (An earlier version wrongly claimed DPI = 0–21 with 22–25 spare.)
 - **RP2040-Zero module**: only GP0–15 and GP26–29 are exposed on its edges (20 GPIOs).
   GP16 is wired to an on-board WS2812 (forbidden for us); GP17–25 exist only as bottom
   solder pads. The firmware remap v2 uses exactly those 20 edge pins:
-  rows GP1–8, cols GP9–15, trackpad MOTION/RST/SHUTDOWN = GP26/27/28, TP backlight GP29,
-  keyboard backlight GP0. Full table in `firmware/remap-v2/README.md`.
+  rows GP1–8, cols GP9–15, trackpad I2C1 SDA/SCL = GP26/27 (set in remap `config.h`),
+  trackpad RESET GP28, TP backlight GP29 (LED sink: LOW = on), keyboard backlight GP0
+  (PWM slice 0 channel A → `PWMD0`/`RP2040_PWM_CHANNEL_A`). Trackpad MOTION is left
+  unconnected (firmware polls `REG_MOTION`), SHTDWN is tied to GND. Full table in
+  `firmware/remap-v2/README.md`. If you move `backlight.pin`, the PWM driver/channel in
+  `config.h` must move with it.
 - **Keyboard matrix**: 8×7 = 42 key positions, COL2ROW diodes; order matches the `LAYOUT`
-  array in ZitaoTech's `info.json` — do not reorder. Dome switch = matrix cell (7,5) via
-  trackpad flex pins 1/2 + D43. `J1` (9900 flex) has NO net assignment yet: the 9900 flex
-  pinout is not publicly documented; it must be probed by continuity when parts arrive,
+  array in ZitaoTech's `info.json` (now `keyboard.json`) — do not reorder (VIA's `via.json`
+  depends on it). Dome switch = matrix cell (7,5) via trackpad flex pins 1/2 + D43; it is
+  NOT in `LAYOUT` — `keymap.c` maps it to `MS_BTN1` by matrix position. `J1` (9900 flex)
+  has NO net assignment yet: the 9900 flex pinout is not publicly documented; it must be probed by continuity when parts arrive,
   then ROW/COL nets are assigned in `gen_pcb.py` tables.
 - **QMK master requires `keyboards/bb9900/keyboard.json`** — without it the CLI fails with
-  `Invalid keyboard`. `firmware/remap-v2/keyboard.json` exists for this.
+  `Invalid keyboard`. Delete upstream `info.json` (lint error if both exist).
+  `qmk lint` then only reports "keymap via should not exist" (QMK repo policy; harmless).
 - **gen_pcb.py emits lib-symbol pins with negated Y** (`AMIR` map, see comment): KiCad
   lib-symbol space is Y-up while schematic space is Y-down. This is correct and was the
   cause of a net-cross-contamination bug once (labels landed on mirrored pins). Do not
@@ -84,7 +98,9 @@ python3 tools/gen_pcb.py --check
 KC=~/Applications/KiCad.app/Contents/MacOS/kicad-cli   # adjust if needed
 "$KC" sch erc --severity-error -o /tmp/erc_kb.rpt hardware/keyboard/keyboard.kicad_sch
 "$KC" sch erc --severity-error -o /tmp/erc_cr.rpt hardware/carrier/carrier.kicad_sch
-# Expect: "Found 0 violations" for both.
+# Expect: "Found 0 violations" for both. Full-severity ERC (no --severity-error) still shows
+# expected warnings: missing `custom` libs, lib_symbol_mismatch (embedded vs stock symbols),
+# and 26 isolated_pin_label on the carrier (panel connector not designed yet).
 
 # 3. netlist cross-check (export from schematic, compare nodes vs .net files)
 "$KC" sch export netlist --format kicadsexpr -o /tmp/exp_kb.net hardware/keyboard/keyboard.kicad_sch

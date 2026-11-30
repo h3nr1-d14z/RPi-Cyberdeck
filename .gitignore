@@ -13,3 +13,4 @@ _autosave-*
 
 # KiCad lock files
 *.lck
+__pycache__/

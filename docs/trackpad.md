@@ -19,16 +19,20 @@ driver mẫu `trackpad.c` trong repo BB9900-USB-keyboard.
 | Pin | Chức năng | Nối tới |
 |---|---|---|
 | 1, 2 | Dome switch A/B (nút nhấn trackpad) | vào matrix như một phím |
-| 3 | Backlight LED − | trở 200Ω → open-drain MCU (GP0) |
+| 3 | Backlight LED − | trở 200Ω (R3) → GPIO MCU **GP29** (sink: GP29 low = sáng) |
 | 4 | Backlight LED + | 3.3V |
-| 5 | DVDD | rail 1.8V |
+| 5 | DVDD | rail 1.8V (U2 XC6206P182) |
 | 6 | VDDA, VDDIO, VLED+ | 3.3V |
 | 7, 12 | GND | GND |
-| 8 | NRST | pull-up 3.3V + GP16 (MCU kéo low 100ms lúc init) |
-| 9 | I2C SDA | pull-up 3k → 3.3V, tới MCU |
-| 10 | MOTION_N | interrupt active-low, input-high GP22 |
-| 11 | I2C SCL | pull-up 3k → 3.3V, tới MCU |
-| 13 | SHTDWN | GP24 (kéo low = hoạt động) |
+| 8 | NRST | pull-up 10k (R5) → 3.3V + **GP28** (MCU kéo low 100ms lúc init) |
+| 9 | I2C SDA | pull-up 3k (R1) → 3.3V, **GP26** (I2C1 SDA) |
+| 10 | MOTION_N | **bỏ trống** — firmware poll `REG_MOTION` qua I2C, không cần ngắt |
+| 11 | I2C SCL | pull-up 3k (R2) → 3.3V, **GP27** (I2C1 SCL) |
+| 13 | SHTDWN | **nối GND** (SHTDWN thấp = chip hoạt động; firmware gốc chỉ giữ low) |
+
+Ghi chú backlight: LED+ cố định 3.3V, LED− qua R3 về GP29 → GP29 **low** thì LED sáng.
+Firmware remap v2 đã đảo mức so với bản gốc cho khớp mạch này: CapsLock bật → GP29 low → đèn
+sáng báo chế độ scroll.
 
 ## Connector
 
@@ -36,15 +40,22 @@ Flex mỏng 0.1mm + dual-row có notch. Hirose FH35C-17S được xác nhận kh
 bỏ trống); connector fake màu trắng có thể lệch kích thước inside. Dán thêm kapton để tăng
 độ dày nếu flex lỏng.
 
+> ⚠️ Schematic hiện mô hình J2 là 13 chân logic (`Conn_01x13`). Connector thật FH35C-17S có
+> 17 vị trí — **ánh xạ 13 chân flex → 17 pad chưa được xác minh**. Khi vẽ footprint
+> `custom:FPC_13P_0.3mm_dualrow`, đo flex thật và datasheet FH35C để gán 4 pad dư (bỏ trống)
+> cho đúng, rồi cập nhật `gen_pcb.py` nếu đổi sang 17 chân.
+
 ## Driver
 
 Tái dùng `trackpad.c` của BB9900-USB-keyboard (chạy trên RP2040, không phải Pi):
 
-- Poll `REG_MOTION`; nếu bit7 set → đọc delta, nhân gain ×2.0, đẩy vào báo cáo USB HID mouse.
-- **Lưu ý**: code gốc đọc `REG_DELTA_X` vào biến `y` và `REG_DELTA_Y` vào biến `x` — hoán đổi
+- Poll `REG_MOTION`; nếu bit7 set → đọc delta (int8), nhân gain ×2, clamp ±127, đẩy vào báo
+  cáo USB HID mouse. Bản remap v2 đã sửa lỗi tràn số của code gốc — chi tiết trong
+  `firmware/remap-v2/README.md`.
+- **Lưu ý**: code đọc `REG_DELTA_X` vào biến `y` và `REG_DELTA_Y` vào biến `x` — hoán đổi
   có chủ ý theo hướng lắp trackpad của ZitaoTech. Khi lắp theo PCB của mình, kiểm tra hướng
   di chuyển và bỏ/giữ chỗ hoán đổi này cho khớp.
-- Init: SHUTDOWN low → NRST low 100ms → high → I2C sẵn sàng. Muốn bật thêm finger-presence
+- Init: NRST low 100ms → high → I2C sẵn sàng (SHTDWN đã nối GND cứng trên PCB). Muốn bật thêm finger-presence
   detection và burst mode: đọc phần Power-up notes, trang 15 trong datasheet ADBS-A320
   (có sẵn trong cả 2 repo trên).
 
