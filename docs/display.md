@@ -20,18 +20,55 @@ bit-bang GPIO10/11 (bản gốc gắn touch; bản này để trống cho Stemma
 GPIO0–9, 12–17, 20–25 — tức overlay dùng **toàn bộ GPIO0–27** (bảng đầy đủ:
 [pinout.md](pinout.md)).
 
-## Nối panel vào carrier — CHƯA THIẾT KẾ
+## Panel TL040HDS20-B1502A — thông số (datasheet)
 
-Carrier hiện mới đưa đủ 28 GPIO + nguồn lên pogo; **chưa có connector FPC cho panel**. Việc
-cần làm trước khi gửi PCB carrier:
+Nguồn: [spec Shanghai Top Display rev 2.0](https://core-electronics.com.au/attachments/localcontent/Specification_TL040HDS20-B1502A_20221208_120974c2ec2.pdf)
++ [schematic Hackberry-Pi Q10](https://github.com/ZitaoTech/Hackberry-Pi_Zero/blob/main/Schematic/Schematic_HackberryPi_Q10.pdf) (MIT).
 
-1. Lấy pinout FPC của panel TL040HDS20 (datasheet nhà bán / schematic mainboard
-   Hackberry-Pi_Zero, MIT).
-2. Map: PCLK/DE/VSYNC/HSYNC = GPIO0/1/2/3; data RGB666 = GPIO4–9, 12–17, 20–25 (thứ tự màu
-   theo `rgb_order` của overlay — kiểm tra bằng ảnh test màu); SPI CS/SDA/SCL = GPIO18/26/27;
-   backlight GPIO19 (qua transistor nếu LED panel cần dòng > vài mA); nguồn 3.3V/GND.
-3. Thêm connector + net vào `tools/gen_pcb.py`, chạy lại — cảnh báo "net chỉ có 1 node" của
-   carrier phải biến mất.
+| Mục | Giá trị |
+|---|---|
+| FPC | 40 chân, pitch 0.5mm; connector theo datasheet: **Omron XF2M-4015-1A** (LCSC C225713 ghi "Double-Sided Contacts, Top and Bottom Entry" → không sợ chọn sai mặt; mô tả footprint KiCad ghi "top-side contacts" — chỉ ảnh hưởng mô tả, pad giống nhau) |
+| VCI (= IOVCC) | 2.8–3.3V (typ 3.0), ≤65mA. Mức logic VIH ≥ 0.7·VCI → GPIO 3.3V dùng thẳng |
+| Backlight | 8 LED = 2 nhánh × 4 nối tiếp; **40mA tổng** (typ, max 50mA), VF 12.8V typ / 14V max |
+| Driver | 3-line SPI + RGB 18-bit; DB0–5 = B0–5, DB6–11 = G0–5, DB12–17 = R0–5 |
+| Timing typ | PCLK ~35MHz; H: 720 + FP 44 / sync 2 / BP 46; V: 720 + FP 16 / sync 2 / BP 18 |
+
+## Mạch panel trên carrier (đã có trong `gen_pcb.py`)
+
+| Chân panel | Tín hiệu | Nối tới |
+|---|---|---|
+| 1 | LEDA | `VLED` — đầu ra boost U2 |
+| 2, 3 | LEDK1, LEDK2 | `LED_FB` → R2 30.9Ω → GND (dòng không đổi) |
+| 4, 34, 40, MP | GND | GND |
+| 5 | VCI | `+3V3_LCD` — LDO U1 ME6211C33 từ 5V |
+| 6 | RESET | RC 10k (R1) lên VCI + 100nF (C4) xuống GND — giống Hackberry, không tốn GPIO |
+| 7, 8 | IM1/IM0 | NC (theo datasheet) |
+| 9, 10 | SDA, SCK | GPIO26 / GPIO27 qua **solder jumper JP1/JP2 — mặc định HỞ** (xem dưới) |
+| 11 | CS | GPIO18 |
+| 12–15 | PCLK, DE, VSYNC, HSYNC | GPIO0, 1, 2, 3 |
+| 16–21 | DB0–5 (B0–5) | GPIO20–25 |
+| 22–27 | DB6–11 (G0–5) | GPIO12–17 |
+| 28–33 | DB12–17 (R0–5) | GPIO4–9 |
+| 35–39 | touch | NC (panel không touch) |
+
+- **Map màu** lấy theo mainboard Hackberry-Pi (cùng panel, cùng overlay, đã chạy thật):
+  GPIO4–9 = đỏ, 12–17 = lục, 20–25 = lam. Map đọc từ ảnh schematic (không có file nguồn
+  KiCad) — nếu màu đỏ/lam bị đảo khi chạy thử thì là lỗi map, sửa được bằng phần mềm
+  (overlay tuỳ chỉnh với thứ tự RGB khác) nên **không phải làm lại PCB**.
+- **SPI init**: Hackberry để SDA/SCK của panel không nối (panel tự khởi tạo), chỉ nối CS.
+  Carrier làm giống vậy nhưng có JP1/JP2: nếu panel lên màn trắng/đen, nhỏ thiếc nối 2 jumper
+  để overlay `hyperpixel4sq` gửi chuỗi init ST7701 qua GPIO26/27.
+- **Backlight**: boost MT3540-F23 (U2, cùng chip Hackberry dùng) chạy chế độ **dòng không
+  đổi**: LEDA = Vout, 2 cathode gộp vào FB, R2 = 1.23V / 40mA = 30.9Ω. Khác Hackberry (đặt
+  áp cố định 14V + MOSFET 10Ω — dòng phụ thuộc VF từng panel). D2 zener 18V từ Vout về FB
+  kẹp Vout ~19V nếu hở LED/rút FPC (switch chịu 28–30V); khi đó dòng 40mA chạy qua zener
+  → ~0.72W, nên D2 phải là **zener 18V ≥1W gói SMA** (vd 1SMA4746/SMAZ18 — chốt mã LCSC khi đặt),
+  không dùng BZT52 SOD-123 (0.5W). Lấy nguồn từ 5V (~130mA). EN =
+  GPIO19 (`gpio-backlight` của overlay) + R3 100k kéo xuống → tắt khi Pi chưa boot; PWM vào
+  EN để dim được nếu fork overlay sang `pwm-backlight`. TPS61040DBVR (LCSC C7722) cùng sơ đồ
+  chân, thay thế được (VFB 1.233V → giữ 30.9Ω).
+- Cuộn cảm L1 4.7µH, Isat ≥ 1.5A, cỡ 4×4mm: footprint `L_Cenker_CKCS4030` — **chọn part có
+  kích thước pad khớp footprint** (hoặc đổi footprint theo part đã mua) trước khi đặt PCB.
 
 ## Kali / RetroPie / OS cũ hơn — đường legacy
 

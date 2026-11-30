@@ -3,7 +3,7 @@
 ## Matrix
 
 Nguồn: `info.json` từ [ZitaoTech/BB9900-USB-keyboard](https://github.com/ZitaoTech/BB9900-USB-keyboard)
-(MIT) — matrix **8 rows × 7 cols = 42 vị trí phím**, diode hướng **COL2ROW** (1N4148 mỗi phím).
+(MIT) — matrix **8 rows × 7 cols = 42 vị trí phím**, diode hướng **COL2ROW** (1N4148WS SOD-323 mỗi phím; pad 1 footprint = cathode = phía ROW).
 
 | | Chân RP2040 (remap v2 — chỉ dùng 20 chân edge GP0–15, GP26–29) |
 |---|---|
@@ -35,7 +35,8 @@ thứ tự chân tại MCU được, miễn keyboard.json khớp PCB (xem firmwa
 - Nút dome switch của trackpad (pin 1/2 flex trackpad) đưa vào matrix ô (7,5) qua D43;
   firmware gán click chuột trái.
 - 2 nút hông: đã có SW1/SW2 trên PCB (matrix 6,0 / 7,6).
-- Backlight phím: GP0 → R4 1k → gate Q1 (R6 100k kéo gate xuống GND để LED tắt khi MCU
+- Backlight phím: GP0 → R4 1k → gate Q1 **AO3400A** (logic-level; 2N7002 có Vgs(th) tới 2.5V,
+  chỉ vừa đủ ở 3.3V) (R6 100k kéo gate xuống GND để LED tắt khi MCU
   chưa khởi động); LED flex nối 3.3V → R7 → J4. Giá trị R7 (100Ω mặc định) chỉnh khi đo
   LED thật — 0Ω nếu flex có sẵn trở.
 

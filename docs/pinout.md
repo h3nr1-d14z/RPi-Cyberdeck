@@ -50,14 +50,12 @@ Bảng sinh từ `BCM2PAD`/`CARRIER_BCM`/`CARRIER_POWER` trong `tools/gen_pcb.py
 Pad bỏ trống (6): 17 (3V3 thứ hai), 20/25/30/34/39 (GND phụ). Chỉ đặt pogo vào 34 pad
 trong bảng.
 
-> ⚠️ **Carrier chưa có connector panel.** Các net DPI/SPI/backlight hiện mới chỉ dừng ở pogo
-> (`gen_pcb.py` in cảnh báo "net chỉ có 1 node", ERC báo `isolated_pin_label`). Cần pinout FPC
-> của panel TL040HDS20 (datasheet panel hoặc schematic mainboard Hackberry-Pi_Zero) rồi thêm
-> connector + gán net trong `gen_pcb.py` — xem [display.md](display.md).
+Carrier nối các GPIO này thẳng vào connector panel J3 (XF2M-4015-1A) + LDO VCI + boost
+backlight — bảng chân panel và mạch: [display.md](display.md).
 
 ## Hình học carrier (nguồn: template uHAT MIT + mechanical drawing Pi Zero)
 
-- **Lỗ mount M2.5** (drill Ø2.7mm): 2 lỗ trên carrier thẳng hàng 2 lỗ của Pi — **cách nhau
+- **Lỗ mount M2.5** (drill Ø2.75mm theo drawing): 2 lỗ trên carrier thẳng hàng 2 lỗ của Pi — **cách nhau
   58mm**, hàng lỗ cách mép board Pi 3.5mm. Carrier bắt vào Pi bằng 2 lỗ này + spacer/ốc →
   pogo áp lên pads với lực ổn định.
 - **Grid pad**: pitch 2.54 × 2.54mm, dài 48.26mm (20 cột × 2 hàng), căn giữa theo chiều dài
@@ -66,18 +64,30 @@ trong bảng.
   trên đường thẳng qua 2 lỗ mount (cách mép 3.5mm), 2 hàng pad ở ±1.27mm quanh đường đó.
   Pad lẻ (pin 1, 3, …) ở hàng trong: pin 1 tại **(+4.87mm, +1.27mm)**; pad chẵn (pin 2 = 5V, …)
   ở hàng sát mép: pin 2 tại **(+4.87mm, −1.27mm)**; mỗi cột tiếp theo **+2.54mm theo X**.
-  (Bản trước ghi hàng thứ hai ở +3.81mm — sai phía.) Đối chiếu lại với mechanical drawing
-  Pi Zero trước khi đặt hàng PCB.
+  Đã đối chiếu [mechanical drawing Pi Zero RP-008365](https://pip-assets.raspberrypi.com/categories/579-raspberry-pi-zero/documents/RP-008365-DS-1-raspberry-pi-zero-mechanical-drawing.pdf)
+  + [uHAT drawing](https://raw.githubusercontent.com/raspberrypi/hats/master/uhat-board-mechanical.pdf):
+  board 65×30mm, 4 lỗ M2.5 khoan Ø2.75mm, cách mép 3.5mm, cách nhau 58×23mm; tâm header
+  cách lỗ trái 29mm trên trục 2 lỗ → pin 1 (+4.87, +1.27), pin 40 (+53.13, −1.27). Việc pin 1
+  nằm ở đầu khe thẻ SD và hàng trong là theo chuẩn header 40-pin — kiểm tra pad vuông ở mặt
+  dưới board thật.
 - DPI chiếm 22 tín hiệu nằm rải rác trên cả 2 hàng (xem bảng) → dây chạy chéo nhiều. Khuyến
   nghị đặt hàng carrier **4 lớp** (JLCPCB chênh ~$2–3) để route DPI + ground plane liền mạch.
 
-## Pogo pin P75-B1 (đã xác minh datasheet/listing)
+## Pogo pin P75 — chọn đầu **cup (A2) hoặc crown 1.2mm (Q)**, KHÔNG dùng đầu nhọn B1
 
-- Thân Ø1.02mm, đầu nhọn (spear) Ø0.74mm, dài ~15.85–16.5mm, rated **3A/pin**.
-- Footprint: pad tròn Ø1.5mm + lỗ Ø1.0mm (cắm thẳng, hàn cố định); pitch 2.54 đủ thoáng cho
-  thân Ø1.02.
-- Travel thay đổi theo variant (B1/J1/Q1/G1...) — kiểm tra datasheet nhà cung cấp khi mua;
-  dùng ở working travel ≤ 2mm. Mua dư 10–15%.
+Nguồn: [Peaktest P75 series](https://www.peaktest.co.uk/products/p75-probe-series),
+[Adafruit P75-A2](https://www.adafruit.com/products/2428).
+
+- Pad header của Pi Zero là lỗ xuyên **khoan ~Ø1.0mm** (theo footprint chuẩn 2×20 P2.54 —
+  đo lại bằng thước kẹp trên board thật). Đầu nhọn B1 (Ø0.64mm) **lọt vào lỗ**, tiếp xúc
+  kém/kẹt. Cần đầu rộng hơn lỗ để tì lên vành đồng: **P75-A2** (cup, đầu Ø1.3mm — Adafruit
+  xác nhận) hoặc **P75-Q** (crown 4 cạnh Ø1.2mm). Tránh Q1 (Ø1.0mm, sát bằng lỗ).
+- Thân Ø~1.0mm, dài 16.5mm tự do / ~13.8mm nén hết (A2, Adafruit) → hành trình thực ~2.7mm;
+  thiết kế spacer để nén ~1.3–1.5mm (giữa hành trình). Lực lò xo P75 ~1–2.8N tuỳ mã (-0…-3).
+- Footprint carrier: **lỗ ~Ø1.15mm** cho thân hàn thẳng (lỗ Ø1.0 cũ quá chật với thân
+  Ø1.02) — đo thân pogo thật trước khi chốt. Hoặc dùng ống R75 (receptacle, lỗ ~Ø1.4–1.45mm
+  theo datasheet receptacle) để thay pogo được.
+- Mua dư 10–15%.
 
 ## Cơ khí là 80% độ tin cậy
 

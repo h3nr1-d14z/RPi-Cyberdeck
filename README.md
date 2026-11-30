@@ -1,7 +1,7 @@
 # RPi-Cyberdeck — handheld Linux terminal tự chế (HackberryPi Zero bản tối ưu chi phí)
 
 Cyberdeck bỏ túi tự chế: Pi Zero 2 W + panel 720×720 + bàn phím BlackBerry 9900 + trackpad quang.
-Mục tiêu: ~$65–120 tự lắp (panel AliExpress; +~$22 nếu mua panel PiHut) thay vì $135–165 mua bản lắp sẵn, và mỗi
+Mục tiêu: ~$65–125 tự lắp (panel AliExpress; +~$22 nếu mua panel PiHut) thay vì $135–165 mua bản lắp sẵn, và mỗi
 khối đều có thể thay thế. Chi tiết giá: [docs/BOM.md](docs/BOM.md).
 
 ## Lựa chọn đã chốt (2026-11-30)
@@ -29,8 +29,9 @@ flowchart LR
   KB["Matrix phím 9900<br/>8 rows × 7 cols"] --> MCU
   TP[Trackpad A320<br/>I2C 0x3B] -- "I2C1 GP26/27" --> MCU
   PI -- "DPI GPIO0–9, 12–17, 20–25" --> LCD[Panel ST7701<br/>720×720]
-  PI -- "SPI GPIO26/27/18<br/>init panel" --> LCD
-  PI -- "GPIO19" --> BL[Backlight]
+  PI -- "CS GPIO18 (SPI 26/27 qua jumper)" --> LCD
+  PI -- "GPIO19 → EN" --> BL[Boost MT3540<br/>LED 40mA]
+  BL --> LCD
   PI -- "I2C bit-bang<br/>GPIO10/11" --> STEMMA[Stemma I2C<br/>mở rộng]
 ```
 
@@ -59,13 +60,14 @@ module RP2040-Zero hàn thủ công được thay vì chip bóc, và toàn bộ 
 1. **Đặt hàng linh kiện** theo [BOM](docs/BOM.md) — flex 9900 và trackpad tháo máy là mặt hàng
    không ổn định nguồn hàng, đặt trước, ship 2–3 tuần.
 2. **PCB phím + carrier pogo** — bàn phím 2 lớp, carrier khuyến nghị 4 lớp, gửi JLCPCB.
-   Còn thiếu trước khi gửi: footprint `custom:*`, pinout flex 9900 (J1), **connector panel
-   trên carrier** (docs/display.md), ánh xạ FH35C-17S cho J2.
+   Carrier đã có connector panel + LDO + boost backlight. Còn thiếu trước khi gửi (cần
+   linh kiện thật): footprint `custom:*`, pinout flex 9900 (J1), ánh xạ FH35C-17S cho J2 —
+   xem **checklist trước khi đặt PCB** trong [hardware/README.md](hardware/README.md).
 3. **Firmware** — ✅ đã xong phần không cần phần cứng: remap v2 + sửa lỗi gốc, compile được
    trên QMK master, có `.uf2` build sẵn. Còn lại: kiểm tra hướng trục trackpad khi lắp.
 4. **OS + driver** — Raspberry Pi OS Lite, overlay màn, kiểm tra HID combo qua hub.
 5. **Case 3D** — tham chiếu STL của HackberryPi_Zero, chỉnh theo kích thước PCB mình.
-6. **Tinh chỉnh** — nút bật/tắt backlight, đo pin, tighten vỏ.
+6. **Tinh chỉnh** — dim backlight (PWM GPIO19), đo pin, tighten vỏ.
 
 ## Rủi ro chính
 

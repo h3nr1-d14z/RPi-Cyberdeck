@@ -7,15 +7,16 @@ Instructions for AI coding agents working in this repository.
 DIY pocket Linux terminal ("cyberdeck"): Raspberry Pi Zero 2 W + BlackBerry 9900 keyboard +
 Avago ADBS-A320 optical trackpad + bare 4" 720×720 ST7701 panel on DPI, powered by
 IP5306 + Nokia BL-5C. Cost-optimized, build-it-yourself variant of ZitaoTech's
-HackberryPi Zero (~$65–120 BOM, +~$22 with the PiHut panel, vs $135–165 assembled).
+HackberryPi Zero (~$65–125 BOM, +~$22 with the PiHut panel, vs $135–165 assembled).
 
 **Status (2026-11):** design phase. Schematics + netlists exist and are validated
 (real KiCad 10 ERC = 0 errors; exported netlists match generated `.net` files node-for-node).
 Firmware remap v2 compiles on QMK master and a prebuilt `.uf2` is committed.
-**Not yet done:** KiCad footprints, PCB layout, flex pinout probing (needs physical parts),
-**panel FPC connector on the carrier** (DPI/SPI/backlight nets currently end at the pogo
-pins — `gen_pcb.py` prints a single-node-net warning for the carrier until this exists),
-and the 13→17 pad mapping of the trackpad FPC (FH35C-17S).
+Carrier includes the panel FPC (Omron XF2M-4015-1A), VCI LDO and a constant-current
+backlight boost (all sourced from the TL040HDS20 datasheet + Hackberry Q10 schematic — see
+`docs/display.md`). **Not yet done (needs physical parts):** custom footprints, PCB layout,
+9900 flex probing (J1), the 13→17 pad mapping of the trackpad FPC (FH35C-17S). The
+"checklist before paying for PCBs" in `hardware/README.md` is the gate for ordering.
 
 ## Repository map
 
@@ -78,6 +79,16 @@ it. UUIDs are deterministic (uuid5), so regenerating with unchanged tables yield
 - **QMK master requires `keyboards/bb9900/keyboard.json`** — without it the CLI fails with
   `Invalid keyboard`. Delete upstream `info.json` (lint error if both exist).
   `qmk lint` then only reports "keymap via should not exist" (QMK repo policy; harmless).
+- **Diode pin numbering follows KiCad: pin 1 = K (cathode), pin 2 = A.** Every diode
+  footprint has pad 1 = cathode. An earlier version used 1 = A, which would have put all 43
+  matrix diodes in backwards; the lib_symbol_mismatch ERC warnings hid it. When adding a
+  part, check its pin numbering against the stock KiCad symbol and footprint pad numbers.
+- **Panel (TL040HDS20)**: 40-pin 0.5 mm FPC; colour map follows Hackberry (GPIO4–9 = R,
+  12–17 = G, 20–25 = B); RESET via RC; SPI SDA/SCK only via solder jumpers JP1/JP2 (open by
+  default, as on Hackberry); backlight = 2×4 LEDs, 40 mA total, VF ≤ 14 V, driven by
+  MT3540 in constant-current mode (R2 = VFB / 40 mA) with an 18 V zener OVP.
+- **Pogo tips**: Pi header pads are ~1.0 mm drilled holes; use cup/crown tips ≥ 1.2 mm
+  (P75-A2 / P75-Q), never the spear B1.
 - **gen_pcb.py emits lib-symbol pins with negated Y** (`AMIR` map, see comment): KiCad
   lib-symbol space is Y-up while schematic space is Y-down. This is correct and was the
   cause of a net-cross-contamination bug once (labels landed on mirrored pins). Do not

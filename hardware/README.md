@@ -8,15 +8,36 @@ tạo diff nếu bảng không đổi.
 
 **Trạng thái kiểm tra (KiCad 10 `kicad-cli`):** ERC mức error = 0 cả 2 board; netlist xuất
 từ schematic khớp file `.net` từng node. Cảnh báo còn lại là dự kiến: thư viện `custom`
-chưa tồn tại (footprint/symbol tự làm), symbol nhúng khác bản trong thư viện chuẩn, và
-carrier có 26 `isolated_pin_label` vì **chưa có connector panel** (xem `docs/display.md`).
+chưa tồn tại (footprint/symbol tự làm) và symbol nhúng khác bản trong thư viện chuẩn. Mọi
+footprint chuẩn (14 loại) đã đối chiếu với thư viện KiCad 10: tồn tại và đủ pad cho mọi chân
+dùng trong netlist.
+
+## ✅ Checklist BẮT BUỘC trước khi trả tiền đặt PCB
+
+Không tick đủ thì chưa gửi JLCPCB — mỗi mục dưới đây nếu sai là phải làm lại board.
+
+1. [ ] Mua linh kiện trước, **chờ hàng về rồi mới vẽ/đặt PCB** (flex/trackpad tháo máy hay
+   khác lô).
+2. [ ] Dò flex 9900 → gán net J1 trong `gen_pcb.py` (quy trình bên dưới).
+3. [ ] Vẽ footprint `custom:*` (U1 RP2040-Zero từ STEP Waveshare, J1, J2, POGO1) — đo bằng
+   thước kẹp trên linh kiện thật.
+4. [ ] J2: xác định 4 pad bỏ trống của FH35C-17S khi cắm flex trackpad thật (docs/trackpad.md).
+5. [ ] Pogo: đo đường kính thân + lỗ pad header Pi Zero thật; chốt lỗ footprint (~Ø1.15) và
+   loại đầu (A2/Q, không B1) — docs/pinout.md.
+6. [ ] L1 carrier: chốt part cuộn cảm khớp pad footprint `L_Cenker_CKCS4030` (hoặc đổi
+   footprint).
+7. [ ] In layout **tỉ lệ 1:1 ra giấy**, đặt Pi Zero + RP2040-Zero + connector thật lên để
+   khớp lỗ mount, pogo, connector, hướng FPC panel.
+8. [ ] Chạy lại: `gen_pcb.py --check`, ERC 2 board, đối chiếu netlist (AGENTS.md) và DRC
+   trong KiCad PCB.
+9. [ ] Đặt số lượng tối thiểu (5 board) cho lần đầu.
 
 | Board | File | Nội dung |
 |---|---|---|
 | Bàn phím | `keyboard/keyboard.kicad_sch` | Schematic KiCad (A3): 101 symbols (+ GND/PWR_FLAG), 232 global label (kết nối bằng label) |
 | Bàn phím | `keyboard/keyboard.net` | Netlist: 101 components, 70 nets |
-| Carrier pogo | `carrier/carrier.kicad_sch` | Schematic KiCad (A3): 4 symbols, 42 global label |
-| Carrier pogo | `carrier/carrier.net` | Netlist: 4 components, 31 nets |
+| Carrier pogo | `carrier/carrier.kicad_sch` | Schematic KiCad (A3): 20 symbols (+ GND/PWR_FLAG), 111 global label |
+| Carrier pogo | `carrier/carrier.net` | Netlist: 20 components, 38 nets — pogo + connector panel J3 + LDO VCI + boost backlight |
 
 Cả 4 file sinh tự động từ **`tools/gen_pcb.py`** — bảng thiết kế nằm trong script; sửa bảng rồi
 chạy `python3 tools/gen_pcb.py` để regenerate + validate, không sửa tay file sinh ra.
@@ -46,7 +67,7 @@ chạy `python3 tools/gen_pcb.py` để regenerate + validate, không sửa tay 
 | `U1` | `custom:RP2040-Zero` | **Pinout đã xác nhận** qua [schematic Waveshare](https://files.waveshare.com/upload/4/4c/RP2040_Zero.pdf): viền module chỉ có GP0–15, GP26–29 + 3V3/GND/VSYS; GP16 = WS2812 on-board; GP17–25 = điểm hàn đáy. Footprint vẽ từ [STEP file module](https://files.waveshare.com/upload/f/f7/RP2040_Zero_stp.zip). Firmware đã remap hết sang 20 chân edge (firmware/README.md) |
 | `J1` | `custom:FPC_30P_0.3mm` | Flex 9900 **chưa có pinout công khai** (đã soát: bbkb-community.github.io, SolderParty, các repo ZitaoTech) → phải dò continuity, quy trình bên dưới |
 | `J2` | `custom:FPC_13P_0.3mm_dualrow` | Hirose FH35C-17S là tham chiếu đã được xác nhận khớp (2 chân mỗi bên bỏ trống). **Ánh xạ 13 chân → 17 pad chưa xác minh** — đo flex thật trước khi vẽ footprint (docs/trackpad.md) |
-| `POGO1` | `custom:Pogo_PiZero_34` | Pin num = **số pad vật lý** của Pi (bảng mapping đầy đủ trong `docs/pinout.md`). Footprint: 34 pad Ø1.5/lỗ Ø1.0, grid pitch 2.54, định vị theo 2 lỗ M2.5 cách nhau 58mm (pin1 tại +4.87/+1.27mm, pin2 tại +4.87/−1.27mm từ tâm lỗ trái). Khuyến nghị 4 lớp |
+| `POGO1` | `custom:Pogo_PiZero_34` | Pin num = **số pad vật lý** của Pi (bảng mapping đầy đủ trong `docs/pinout.md`). Footprint: 34 pad Ø1.6/lỗ ~Ø1.15 (đo thân pogo thật), grid pitch 2.54, định vị theo 2 lỗ M2.5 cách nhau 58mm (pin1 tại +4.87/+1.27mm, pin2 tại +4.87/−1.27mm từ tâm lỗ trái). Khuyến nghị 4 lớp |
 
 ## Dò flex phím 9900 (bắt buộc trước khi route J1)
 

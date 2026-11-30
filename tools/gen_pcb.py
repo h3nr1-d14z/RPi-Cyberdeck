@@ -43,6 +43,12 @@ BCM2PAD = {0:27,1:28,2:3,3:5,4:7,5:29,6:31,7:26,8:24,9:21,10:19,11:23,12:32,13:3
 #   SPI init 27 (SCK) / 26 (MOSI) / 18 (CS) · backlight 19 · i2c-gpio 10 (SDA) / 11 (SCL)
 DPI_BCM = list(range(10)) + list(range(12, 18)) + list(range(20, 26))
 CARRIER_BCM = list(range(28))                       # 28 tín hiệu, không còn GPIO rảnh
+# Panel TL040HDS20-B1502A: FPC 40 chan pitch 0.5mm (datasheet Shanghai Top Display rev 2.0,
+# muc pin assignment). DB0-5 = B0-5, DB6-11 = G0-5, DB12-17 = R0-5; DBn o chan 16+n.
+# Map mau theo mainboard Hackberry-Pi (cung panel + cung overlay): GPIO4-9 = R, 12-17 = G, 20-25 = B.
+LCD_FIXED = {12: 0, 13: 1, 14: 2, 15: 3, 11: 18}          # PCLK, DE, VSYNC, HSYNC, CS  (chan -> GPIO)
+LCD_DATA = {16 + n: b for n, b in enumerate(list(range(20, 26)) + list(range(12, 18)) + list(range(4, 10)))}
+LCD_NC = [7, 8, 35, 36, 37, 38, 39]                        # IM1/IM0 (NC), touch 35-39 (panel khong touch)
 CARRIER_POWER = [("2","+5V"),("4","+5V"),("1","+3V3"),("6","GND"),("9","GND"),("14","GND")]
 
 # ============================ EMIT NETLIST ============================
@@ -54,8 +60,20 @@ def part(lib, name, desc, pins): P[(lib, name)] = Part(lib, name, desc, pins)
 
 part("Device","R","Resistor",[("1","","passive"),("2","","passive")])
 part("Device","C","Capacitor",[("1","","passive"),("2","","passive")])
-part("Device","D","Diode",[("1","A","passive"),("2","K","passive")])
-part("Transistor_FET","2N7002","N-MOSFET",[("1","G","passive"),("2","S","passive"),("3","D","passive")])
+# KiCad chuan: Device:D pin 1 = K, pin 2 = A; pad 1 cua MOI footprint diode = cathode (vach).
+# Ban truoc gan 1=A -> 43 diode se bi han nguoc tren PCB.
+part("Device","D","Diode",[("1","K","passive"),("2","A","passive")])
+part("Device","D_Zener","Zener diode",[("1","K","passive"),("2","A","passive")])
+part("Device","D_Schottky","Schottky diode",[("1","K","passive"),("2","A","passive")])
+part("Device","L","Inductor",[("1","1","passive"),("2","2","passive")])
+part("Jumper","SolderJumper_2_Open","Solder jumper, mac dinh HO",[("1","A","passive"),("2","B","passive")])
+part("Regulator_Linear","ME6211C33M5","LDO 3.3V 500mA SOT-23-5",
+     [("1","VIN","power_in"),("2","VSS","power_in"),("3","CE","passive"),("4","NC","no_connect"),("5","VOUT","power_out")])
+part("custom","MT3540","Boost DC-DC 1.2MHz 28V (Aerosemi), SOT-23-5",
+     [("1","SW","passive"),("2","GND","power_in"),("3","FB","passive"),("4","EN","passive"),("5","VIN","power_in")])
+part("Connector_Generic_MountingPin","Conn_01x40_MountingPin","Connector 40 pin + mounting pad",
+     [(str(i),"","passive") for i in range(1,41)] + [("MP","","passive")])
+part("Transistor_FET","AO3400A","N-MOSFET logic-level (Vgs(th) ~1.45V)",[("1","G","passive"),("2","S","passive"),("3","D","passive")])
 part("Regulator_Linear","XC6206P182","LDO 1.8V 200mA",
      [("1","VSS","power_in"),("2","VOUT","power_out"),("3","VIN","power_in")])
 part("Switch","SW_Push","Push switch",[("1","1","passive"),("2","2","passive")])
@@ -80,14 +98,17 @@ def build():
     R0603 = "Resistor_SMD:R_0603_1608Metric"; C0603 = "Capacitor_SMD:C_0603_1608Metric"
     C0805 = "Capacitor_SMD:C_0805_2012Metric"; DSOD = "Diode_SMD:D_SOD-323F"
     SWFP = "Button_Switch_SMD:SW_SPST_TL3342"; SOT = "Package_TO_SOT_SMD:SOT-23"
+    DSOD123 = "Diode_SMD:D_SOD-123"; DSMA = "Diode_SMD:D_SMA"; L4030 = "Inductor_SMD:L_Cenker_CKCS4030"
+    JPFP = "Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm"
     HDR = lambda n: "Connector_PinHeader_2.54mm:PinHeader_1x%02d_P2.54mm_Vertical" % n
     kb, cr = [], {}
 
     # ---------------- keyboard ----------------
     comp("U1","RP2040-Zero","custom:RP2040-Zero",("custom","RP2040-Zero"),
          "GPIO16 = WS2812 on-board KHONG dung; GP17-25 chi co diem han day")
-    comp("U2","XC6206P182",SOT,("Regulator_Linear","XC6206P182"),"DVDD 1.8V cho trackpad")
-    comp("Q1","2N7002",SOT,("Transistor_FET","2N7002"),"switch backlight ban phim")
+    comp("U2","XC6206P182",SOT,("Regulator_Linear","XC6206P182"),
+         "DVDD 1.8V cho trackpad. Torex XC6206P182MR SOT-23: 1 VSS, 2 VOUT, 3 VIN - hang clone co the khac chan, kiem tra datasheet part mua")
+    comp("Q1","AO3400A",SOT,("Transistor_FET","AO3400A"),"switch backlight ban phim (LCSC C20917; 2N7002 chi vua du o Vgs 3.3V)")
     comp("R1","3k",R0603,("Device","R"),"pull-up TP_SDA")
     comp("R2","3k",R0603,("Device","R"),"pull-up TP_SCL")
     comp("R3","200R",R0603,("Device","R"),"backlight trackpad")
@@ -107,18 +128,18 @@ def build():
     for i in range(1, 43):
         comp(f"SW{i}","SW_Push",SWFP,("Switch","SW_Push"),"switch trong flex phim / side button")
     for i in range(1, 44):
-        comp(f"D{i}","1N4148W",DSOD,("Device","D"),"COL2ROW: anode=COL, cathode=ROW")
+        comp(f"D{i}","1N4148WS",DSOD,("Device","D"),"COL2ROW: anode=COL, cathode=ROW. 1N4148WS = SOD-323 (LCSC C2128); 1N4148W la SOD-123")
 
     for i, (r, c) in enumerate(POS, 1):
-        net(f"KD{i}", N(f"SW{i}","2","2"), N(f"D{i}","1","A"))
+        net(f"KD{i}", N(f"SW{i}","2","2"), N(f"D{i}","2","A"))
     row_nodes = {f"ROW{r}": [N("U1", ROWS[r])] for r in range(8)}
     col_nodes = {f"COL{c}": [N("U1", COLS[c])] for c in range(7)}
     for i, (r, c) in enumerate(POS, 1):
-        row_nodes[f"ROW{r}"].append(N(f"D{i}","2","K"))
+        row_nodes[f"ROW{r}"].append(N(f"D{i}","1","K"))
         col_nodes[f"COL{c}"].append(N(f"SW{i}","1","1"))
     col_nodes[f"COL{DOME_CELL[1]}"].append(N("J2","1","1"))          # dome switch
-    net("KD43", N("J2","2","2"), N("D43","1","A"))
-    row_nodes[f"ROW{DOME_CELL[0]}"].append(N("D43","2","K"))
+    net("KD43", N("J2","2","2"), N("D43","2","A"))
+    row_nodes[f"ROW{DOME_CELL[0]}"].append(N("D43","1","K"))
     for k, v in row_nodes.items(): net(k, *v)
     for k, v in col_nodes.items(): net(k, *v)
     U1 = {v: k for k, v in U1_NETS.items()}
@@ -147,12 +168,47 @@ def build():
     comp("JPWR","5V_in",HDR(2),("Connector_Generic","Conn_01x02"),"tu module IP5306 VOUT")
     comp("JI2C","Stemma_I2C",HDR(4),("Connector_Generic","Conn_01x04"),"3V3/GND/SDA(GPIO10)/SCL(GPIO11)")
     comp("C1","10uF",C0805,("Device","C"),"5V bulk")
+    FPC40 = "Connector_FFC-FPC:Omron_XF2M-4015-1A_1x40-1MP_P0.5mm_Horizontal"
+    comp("J3","XF2M-4015-1A",FPC40,("Connector_Generic_MountingPin","Conn_01x40_MountingPin"),
+         "panel TL040HDS20 - connector datasheet panel chi dinh; tiep xuc 2 mat (LCSC C225713)")
+    SOT5 = "Package_TO_SOT_SMD:SOT-23-5"
+    comp("U1","ME6211C33M5G",SOT5,("Regulator_Linear","ME6211C33M5"),"VCI panel 3.3V (LCSC C82942)")
+    comp("C2","1uF",C0603,("Device","C"),"LDO in")
+    comp("C3","1uF",C0603,("Device","C"),"LDO out / VCI")
+    comp("R1","10k",R0603,("Device","R"),"RC reset panel (nhu Hackberry)")
+    comp("C4","100nF",C0603,("Device","C"),"RC reset panel")
+    comp("U2","MT3540-F23",SOT5,("custom","MT3540"),"boost backlight, VFB 1.23V (LCSC C181783); TPS61040DBVR C7722 cung chan")
+    comp("L1","4.7uH",L4030,("Device","L"),"Isat >= 1.5A, 4x4mm - chon part khop pad footprint")
+    comp("D1","B5819W",DSOD123,("Device","D_Schottky"),"Schottky 40V 1A")
+    comp("D2","Zener_18V_1W",DSMA,("Device","D_Zener"),
+         "OVP: ho LED/rut FPC -> Vout kep ~19V (< 28V SW max); luc do zener chiu ~18V x 40mA = 0.72W -> can >=1W, goi SMA (vd 1SMA4746 / SMAZ18)")
+    comp("C5","10uF",C0805,("Device","C"),"boost in")
+    comp("C6","4.7uF/25V",C0805,("Device","C"),"boost out >= 25V")
+    comp("R2","30.9R",R0603,("Device","R"),"sense: I = 1.23V/30.9 = 40mA tong (2 nhanh x 20mA)")
+    comp("R3","100k",R0603,("Device","R"),"pull-down EN: backlight tat khi Pi chua boot")
+    comp("JP1","SPI_SDA",JPFP,("Jumper","SolderJumper_2_Open"),"HO mac dinh (nhu Hackberry): panel tu init; han de dung SPI init cua overlay")
+    comp("JP2","SPI_SCK",JPFP,("Jumper","SolderJumper_2_Open"),"HO mac dinh; han cung JP1")
     phys = [(str(BCM2PAD[b]), f"GPIO{b}") for b in CARRIER_BCM] + CARRIER_POWER
     phys.sort(key=lambda t: int(t[0]))
     assert len(phys) == 34 and len({p for p, _ in phys}) == 34
     for pad, nm in phys: net(nm, N("POGO1", pad))
-    net("+5V", N("JPWR","1","1"), N("C1","1","1"))
-    net("GND", N("JPWR","2","2"), N("C1","2","2"), N("JI2C","2","2"))
+    # panel
+    for pin, b in list(LCD_FIXED.items()) + list(LCD_DATA.items()): net(f"GPIO{b}", N("J3", str(pin)))
+    assert len(LCD_FIXED) + len(LCD_DATA) == 23 and sorted(LCD_DATA) == list(range(16, 34))
+    net("GPIO26", N("JP1","1","A")); net("LCD_SDA", N("JP1","2","B"), N("J3","9"))
+    net("GPIO27", N("JP2","1","A")); net("LCD_SCK", N("JP2","2","B"), N("J3","10"))
+    net("+3V3_LCD", N("U1","5","VOUT"), N("C3","1","1"), N("J3","5"), N("R1","1","1"))
+    net("LCD_RST", N("R1","2","2"), N("C4","1","1"), N("J3","6"))
+    # backlight: LEDA = Vout, LEDK1+LEDK2 -> FB -> R2 -> GND (dong khong doi)
+    net("BL_SW",  N("U2","1","SW"), N("L1","2","2"), N("D1","2","A"))
+    net("VLED",   N("D1","1","K"), N("C6","1","1"), N("D2","1","K"), N("J3","1"))
+    net("LED_FB", N("J3","2"), N("J3","3"), N("U2","3","FB"), N("R2","1","1"), N("D2","2","A"))
+    net("GPIO19", N("U2","4","EN"), N("R3","1","1"))
+    net("+5V", N("JPWR","1","1"), N("C1","1","1"), N("U1","1","VIN"), N("U1","3","CE"), N("C2","1","1"),
+        N("U2","5","VIN"), N("L1","1","1"), N("C5","1","1"))
+    net("GND", N("JPWR","2","2"), N("C1","2","2"), N("JI2C","2","2"), N("U1","2","VSS"), N("C2","2","2"),
+        N("C3","2","2"), N("C4","2","2"), N("U2","2","GND"), N("C5","2","2"), N("C6","2","2"),
+        N("R2","2","2"), N("R3","2","2"), N("J3","4"), N("J3","34"), N("J3","40"), N("J3","MP"))
     net("+3V3", N("JI2C","1","1"))
     net("GPIO10", N("JI2C","3","3"))                 # SDA i2c-gpio
     net("GPIO11", N("JI2C","4","4"))                 # SCL i2c-gpio
@@ -205,11 +261,22 @@ def rect_pins(cols, y0, dx_left, dx_right):
 GEO={}
 GEO[("Device","R")]      = dict(ref="R", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
 GEO[("Device","C")]      = dict(ref="C", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
-GEO[("Device","D")]      = dict(ref="D", rect=(-2.54,-2.54,2.54,2.54), pins=[("1",-5.08,0,0),("2",5.08,0,180)],
+GEO[("Device","D")]      = dict(ref="D", rect=(-2.54,-2.54,2.54,2.54), pins=[("1",5.08,0,180),("2",-5.08,0,0)],
     draw=[('poly',[-2.54,2.54,-2.54,-2.54,2.54,0,-2.54,2.54],'none'),('line',[2.54,-2.54,2.54,2.54],'none')])
+GEO[("Device","D_Zener")]    = dict(GEO[("Device","D")])
+GEO[("Device","D_Schottky")] = dict(GEO[("Device","D")])
+GEO[("Device","L")]      = dict(ref="L", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
+GEO[("Jumper","SolderJumper_2_Open")] = dict(ref="JP", rect=(-2.54,-1.016,2.54,1.016), pins=[("1",-5.08,0,0),("2",5.08,0,180)])
+_sot5 = dict(ref="U", rect=(-5.08,-5.08,5.08,5.08))
+GEO[("Regulator_Linear","ME6211C33M5")] = dict(_sot5, pins=[("1",-7.62,2.54,0),("3",-7.62,0,0),("2",0,-7.62,90),
+                                                         ("5",7.62,2.54,180),("4",7.62,-2.54,180)])
+GEO[("custom","MT3540")] = dict(_sot5, pins=[("5",-7.62,2.54,0),("4",-7.62,0,0),("2",0,-7.62,90),
+                                             ("1",7.62,2.54,180),("3",7.62,-2.54,180)])
+GEO[("Connector_Generic_MountingPin","Conn_01x40_MountingPin")] = dict(ref="J", rect=(-12.7,-29.21,12.7,26.67),
+    pins=rect_pins([str(i) for i in range(1,41)], 24.13, -15.24, 15.24) + [("MP",0,-31.75,90)])
 GEO[("Switch","SW_Push")]= dict(ref="SW", rect=(-2.54,-1.27,2.54,1.27), pins=[("1",-5.08,0,0),("2",5.08,0,180)],
     draw=[('circ',[-2.54,0,0.635],'none'),('circ',[2.54,0,0.635],'none'),('line',[-2.54,0,2.54,0],'none')])
-GEO[("Transistor_FET","2N7002")] = dict(ref="Q", rect=(-5.08,-3.81,5.08,3.81),
+GEO[("Transistor_FET","AO3400A")] = dict(ref="Q", rect=(-5.08,-3.81,5.08,3.81),
     pins=[("1",-7.62,2.54,0),("2",-7.62,-2.54,0),("3",7.62,0,180)])
 GEO[("Regulator_Linear","XC6206P182")] = dict(ref="U", rect=(-2.54,-2.54,2.54,2.54),
     pins=[("3",-5.08,2.54,0),("2",5.08,2.54,180),("1",0,-5.08,90)])
@@ -290,7 +357,7 @@ def emit_libsymbol(key):
     return L
 
 def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_at=None,
-             texts=None, project="RPi-Cyberdeck"):
+             texts=None, project="RPi-Cyberdeck", flags_at=()):
     comps = {c["ref"]: dict(value=c["value"], fp=c["fp"], lib=c["key"][0], part=c["key"][1]) for c in comps}
     _uuid_seed(title)
     root=_new_uuid()
@@ -301,6 +368,7 @@ def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_a
        '\t(lib_symbols']
     keys = {(comps[r]["lib"], comps[r]["part"]) for r in placements}
     if gnd_at: keys |= {("power","GND"), ("power","PWR_FLAG")}
+    if flags_at: keys |= {("power","PWR_FLAG")}
     for k in sorted(keys):
         for line in emit_libsymbol(k): L.append(line)
     L.append('\t)')
@@ -334,9 +402,12 @@ def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_a
         dx,dy,ang = next(p[1:] for p in g["pins"] if p[0]==pin)
         x,y = placements[ref]
         L.append('\t(no_connect (at %s %s) (uuid "%s"))'%(_f(x+dx),_f(y+dy),_new_uuid()))
-    if gnd_at:
-        gx,gy = gnd_at
-        for pref, part, val in (("#PWR01","GND","GND"), ("#FLG01","PWR_FLAG","PWR_FLAG")):
+    psyms = []
+    if gnd_at: psyms += [(gnd_at, "#PWR01", "GND"), (gnd_at, "#FLG01", "PWR_FLAG")]
+    psyms += [(xy, "#FLG%02d" % (k + 2), "PWR_FLAG") for k, xy in enumerate(flags_at)]
+    for (gx, gy), pref, part in psyms:
+        val = part
+        if True:
             L.append('\t(symbol (lib_id "power:%s") (at %s %s 0) (unit 1)'%(part,_f(gx),_f(gy)))
             L.append('\t\t(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)')
             L.append('\t\t(uuid "%s")'%_new_uuid())
@@ -369,12 +440,20 @@ def sch_placements():
     kb_texts = [(24*U, 143*U, "Matrix 42 phim - thu tu SW/D = thu tu LAYOUT trong info.json (BB9900-USB-keyboard, MIT)"),
                 (200*U, 64*U, "D43 = dome switch trackpad (o 7,5)"),
                 (24*U, 180*U, "J1: chua gan net - do continuity flex 9900 roi chay lai gen_pcb.py")]
-    cr_place = {"POGO1":(48,86),"JPWR":(118,47),"JI2C":(118,61),"C1":(146,47)}
+    cr_place = {"POGO1":(48,86),"JPWR":(118,47),"JI2C":(118,61),"C1":(146,47),
+                "J3":(250,96),
+                "U1":(118,86),"C2":(102,100),"C3":(146,82),"R1":(146,94),"C4":(146,102),
+                "U2":(118,126),"L1":(146,118),"D1":(170,118),"D2":(170,130),"C5":(102,140),
+                "C6":(194,118),"R2":(170,140),"R3":(102,148),"JP1":(194,66),"JP2":(194,74)}
     cr_place = {k:(x*U, y*U) for k,(x,y) in cr_place.items()}
     kb_no_conns = [("J1", str(i)) for i in range(1,31)] + [("U1","VSYS"), ("J2","10")]
-    cr_no_conns = [("POGO1", p) for p in ("17","20","25","30","34","39")]
+    cr_no_conns = [("POGO1", p) for p in ("17","20","25","30","34","39")] + \
+                  [("J3", str(p)) for p in LCD_NC] + [("U1","4")]
     kb_gnd = tuple(map(lambda v: v*U, (kb_place["C1"][0]/U+4, kb_place["C1"][1]/U)))
-    return kb_place, kb_wires, cr_place, kb_no_conns, cr_no_conns, kb_gnd, kb_texts
+    # carrier: GND + PWR_FLAG tai JPWR.2, PWR_FLAG tai JPWR.1 (+5V vao tu IP5306)
+    jx, jy = cr_place["JPWR"]
+    cr_gnd = (jx + 5.08, jy - 2.54); cr_flags = [(jx + 5.08, jy)]
+    return kb_place, kb_wires, cr_place, kb_no_conns, cr_no_conns, kb_gnd, kb_texts, cr_gnd, cr_flags
 
 # ============================ VALIDATE ============================
 def parse(s):
@@ -480,6 +559,10 @@ def validate(root):
             assert ("J2","13") in nets["GND"], "J2.13 SHTDWN phai noi GND"
             assert all(f"ROW{i}" in nets for i in range(8)) and all(f"COL{i}" in nets for i in range(7))
             assert "J3" not in comps, "J3 da bi loai"
+            # COL2ROW: dong tu COL qua SW -> anode (pin 2) -> cathode (pin 1, pad 1 = vach) -> ROW
+            for d in [r for r in comps if re.fullmatch(r"D\d+", r)]:
+                assert pnet[(d,"1")].startswith("ROW") and pnet[(d,"2")].startswith("KD"), \
+                    d+": cathode (pin 1) phai o ROW, anode (pin 2) o KD"
             for nm in ("TP_SDA","TP_SCL","TP_RST","TP_BL","KBD_BL"):
                 gp = [p for r,p in nets[nm] if r=="U1"]
                 assert len(gp)==1 and gp[0] in EDGE and gp[0]!="GP16", nm+": phai vao dung 1 chan edge U1"
@@ -490,9 +573,18 @@ def validate(root):
             assert len(nets["GND"])>=5
             assert all(f"GPIO{b}" in nets for b in range(28)), "carrier phai mang du GPIO0-27 (DPI dung 24/25)"
             assert len(nets["GPIO10"])==2 and len(nets["GPIO11"])==2, "JI2C phai noi pogo GPIO10/11"
-            # cac GPIO DPI/SPI/backlight hien chi co pogo: chua co connector panel (xem docs/display.md)
-            if lone: print("[carrier] CANH BAO: %d net chi co 1 node (chua co connector panel): %s"
-                           %(len(lone), " ".join(lone)))
+            # panel: moi chan DPI cua overlay phai toi dung chan J3
+            want = {**{str(k): f"GPIO{v}" for k, v in LCD_FIXED.items()},
+                    **{str(k): f"GPIO{v}" for k, v in LCD_DATA.items()}}
+            for pin, nm in want.items():
+                assert pnet.get(("J3", pin)) == nm, "J3.%s phai = %s"%(pin, nm)
+            assert sorted(int(p) for p in want if int(p) >= 16) == list(range(16, 34))
+            dpi = {f"GPIO{b}" for b in DPI_BCM}
+            assert dpi <= {pnet.get(("J3", p)) for p in want}, "thieu chan DPI tren J3"
+            assert pnet.get(("J3","1")) == "VLED" and pnet.get(("J3","5")) == "+3V3_LCD"
+            assert pnet.get(("J3","2")) == pnet.get(("J3","3")) == "LED_FB"
+            assert ("U2","4") in nets["GPIO19"], "backlight EN phai = GPIO19"
+            assert not lone, "carrier: net 1 node: %s"%lone
         print("[%s] comps=%d nets=%d labels=%d wires=%d OK"%(board,len(comps),len(nets),len(labels),wires))
 
 def main():
@@ -506,7 +598,7 @@ def main():
             emit_netlist(kb_comps, kb_nets, "hardware/keyboard/keyboard.net"))
         open(os.path.join(ROOT,"carrier","carrier.net"),"w").write(
             emit_netlist(cr_comps, cr_nets, "hardware/carrier/carrier.net"))
-        kbp, kbw, crp, kbn, crn, kbg, kbt = sch_placements()
+        kbp, kbw, crp, kbn, crn, kbg, kbt, crg, crf = sch_placements()
         kbpn = {}
         for name, nodes in kb_nets.items():
             for r, p, _ in nodes: kbpn[(r,p)] = name
@@ -518,7 +610,7 @@ def main():
                      no_conns=kbn, gnd_at=kbg, texts=kbt))
         open(os.path.join(ROOT,"carrier","carrier.kicad_sch"),"w").write(
             emit_sch("RPi-Cyberdeck pogo carrier (Pi Zero 2 W)", cr_comps, cr_nets, crpn, crp, [],
-                     no_conns=crn))
+                     no_conns=crn, gnd_at=crg, flags_at=crf))
     validate(ROOT)
     print("ALL CHECKS PASSED")
 
