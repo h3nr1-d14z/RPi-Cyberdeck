@@ -6,7 +6,7 @@ khớp `info.json` gốc.
 
 | Board | File | Nội dung |
 |---|---|---|
-| Bàn phím | `keyboard/keyboard.kicad_sch` | Schematic KiCad (A3): 98 symbols, 227 global label, 42 wire nối SW→D |
+| Bàn phím | `keyboard/keyboard.kicad_sch` | Schematic KiCad (A3): 98 symbols, 227 global label (kết nối bằng label) |
 | Bàn phím | `keyboard/keyboard.net` | Netlist: 98 components, 71 nets |
 | Carrier pogo | `carrier/carrier.kicad_sch` | Schematic KiCad (A3): 5 symbols, 43 global label |
 | Carrier pogo | `carrier/carrier.net` | Netlist: 5 components, 31 nets |

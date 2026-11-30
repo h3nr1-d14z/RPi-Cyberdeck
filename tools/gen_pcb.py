@@ -271,7 +271,7 @@ def emit_libsymbol(key):
     return L
 
 def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_at=None,
-             project="RPi-Cyberdeck"):
+             texts=None, project="RPi-Cyberdeck"):
     comps = {c["ref"]: dict(value=c["value"], fp=c["fp"], lib=c["key"][0], part=c["key"][1]) for c in comps}
     root=_new_uuid()
     L=['(kicad_sch (version 20231120) (generator "eeschema") (generator_version "8.0")',
@@ -288,8 +288,8 @@ def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_a
         L.append('\t(symbol (lib_id "%s:%s") (at %s %s 0) (unit 1)'%(c["lib"],c["part"],_f(x),_f(y)))
         L.append('\t\t(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)')
         L.append('\t\t(uuid "%s")'%_new_uuid())
-        L.append('\t\t(property "Reference" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(ref,_f(x),_f(y+g["rect"][3]+2.54)))
-        L.append('\t\t(property "Value" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(c["value"],_f(x),_f(y+g["rect"][1]-2.54)))
+        L.append('\t\t(property "Reference" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(ref,_f(x-g["rect"][3]-2.54),_f(y)))
+        L.append('\t\t(property "Value" "%s" (at %s %s 0) (effects (font (size 1.27 1.27))))'%(c["value"],_f(x),_f(y-g["rect"][1]+2.54)))
         L.append('\t\t(property "Footprint" "%s" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(c["fp"],_f(x),_f(y)))
         L.append('\t\t(property "Datasheet" "~" (at %s %s 0) (effects (font (size 1.27 1.27)) hide))'%(_f(x),_f(y)))
         for num,_,_,_ in g["pins"]:
@@ -301,6 +301,9 @@ def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_a
             if nm is None: continue
             L.append('\t(global_label "%s" (shape input) (at %s %s %s) (effects (font (size 1.27 1.27))) (uuid "%s"))'
                      %(nm,_f(x+dx),_f(y+dy),_f(angmap[ang]),_new_uuid()))
+    for tx, ty, tt in (texts or []):
+        L.append('\t(text "%s" (exclude_from_sim no) (at %s %s 0) (effects (font (size 1.27 1.27))) (uuid "%s"))'
+                 %(tt,_f(tx),_f(ty),_new_uuid()))
     for (x1,y1,x2,y2) in wires:
         L.append('\t(wire (pts (xy %s %s) (xy %s %s)) (stroke (width 0) (type default)) (uuid "%s"))'
                  %(_f(x1),_f(y1),_f(x2),_f(y2),_new_uuid()))
@@ -328,6 +331,7 @@ def emit_sch(title, comps, nets, pinnet, placements, wires, no_conns=None, gnd_a
 U = 1.27  # luoi ket noi KiCad
 def sch_placements():
     # moi toa do la boi so cua 1.27mm
+    kb_wires = []   # KD noi bang 2 label, khong can wire
     kb_place = {"U1":(40,48),"U2":(39,87),"Q1":(67,87),"R1":(94,79),"R2":(94,87),"R3":(94,94),
                 "R4":(94,102),"C1":(118,79),"C2":(118,87),"C3":(118,94),"J4":(142,94),
                 "J2":(220,47),"J1":(220,102),"D43":(200,67)}
@@ -336,15 +340,17 @@ def sch_placements():
         col, row = i//6, i%6
         sx, sy = 24+41*col, 146+14*row
         kb_place[f"SW{i+1}"] = (sx,sy); kb_place[f"D{i+1}"] = (sx+17,sy)
-        kb_wires.append((sx+4, sy, sx+13, sy))
     kb_place = {k:(x*U, y*U) for k,(x,y) in kb_place.items()}
-    kb_wires = [(x1*U,y1*U,x2*U,y2*U) for x1,y1,x2,y2 in kb_wires]
+    # KD noi bang 2 label (SW.2 va D.1) - khong ke wire de text khong de len day
+    kb_texts = [(24*U, 143*U, "Matrix 42 phim - thu tu SW/D = thu tu LAYOUT trong info.json (BB9900-USB-keyboard, MIT)"),
+                (200*U, 64*U, "D43 = dome switch trackpad (o 7,5)"),
+                (24*U, 180*U, "J1: chua gan net - do continuity flex 9900 roi chay lai gen_pcb.py")]
     cr_place = {"POGO1":(48,86),"JPWR":(118,47),"JI2C":(118,61),"JSPARE":(118,74),"C1":(146,47)}
     cr_place = {k:(x*U, y*U) for k,(x,y) in cr_place.items()}
     kb_no_conns = [("J1", str(i)) for i in range(1,31)] + [("U1","VSYS")]
     cr_no_conns = [("POGO1", p) for p in ("17","18","20","22","25","30","34","39")]
     kb_gnd = tuple(map(lambda v: v*U, (kb_place["C1"][0]/U+4, kb_place["C1"][1]/U)))
-    return kb_place, kb_wires, cr_place, kb_no_conns, cr_no_conns, kb_gnd
+    return kb_place, kb_wires, cr_place, kb_no_conns, cr_no_conns, kb_gnd, kb_texts
 
 # ============================ VALIDATE ============================
 def parse(s):
@@ -396,7 +402,7 @@ def validate(root):
             elif item[0]=='symbol':
                 props={q(x[1]):q(x[2]) for x in item[1:] if isinstance(x,list) and x[0]=='property'}
                 by_ref[props["Reference"]]=item
-        assert wires == (42 if board=="keyboard" else 0), (board, wires)
+        assert wires == 0, (board, wires)
         real = {r:i for r,i in by_ref.items() if not r.startswith("#")}
         assert set(real)==set(comps), board
         for ref,item in real.items():
@@ -429,7 +435,7 @@ def main():
             emit_netlist(kb_comps, kb_nets, "hardware/keyboard/keyboard.net"))
         open(os.path.join(ROOT,"carrier","carrier.net"),"w").write(
             emit_netlist(cr_comps, cr_nets, "hardware/carrier/carrier.net"))
-        kbp, kbw, crp, kbn, crn, kbg = sch_placements()
+        kbp, kbw, crp, kbn, crn, kbg, kbt = sch_placements()
         kbpn = {}
         for name, nodes in kb_nets.items():
             for r, p, _ in nodes: kbpn[(r,p)] = name
@@ -438,7 +444,7 @@ def main():
             for r, p, _ in nodes: crpn[(r,p)] = name
         open(os.path.join(ROOT,"keyboard","keyboard.kicad_sch"),"w").write(
             emit_sch("RPi-Cyberdeck keyboard (BB9900 + trackpad A320)", kb_comps, kb_nets, kbpn, kbp, kbw,
-                     no_conns=kbn, gnd_at=kbg))
+                     no_conns=kbn, gnd_at=kbg, texts=kbt))
         open(os.path.join(ROOT,"carrier","carrier.kicad_sch"),"w").write(
             emit_sch("RPi-Cyberdeck pogo carrier (Pi Zero 2 W)", cr_comps, cr_nets, crpn, crp, [],
                      no_conns=crn))
